@@ -3,6 +3,8 @@
 A side-by-side guide that teaches Selenium (Java) engineers Playwright (TypeScript).
 Every topic shows Selenium on the left and Playwright on the right; equivalent lines share a row.
 
+Live: https://srinivasaimandi.github.io/selenium-to-playwright/
+
 ## Run it
 
 No build step and no dependencies. Either open `index.html` directly in a browser, or serve the folder:
