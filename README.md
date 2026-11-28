@@ -29,6 +29,8 @@ content/test-design-more.js  Tags & Annotations, Global Setup, Test Data, Custom
 content/beyond-selenium.js   Network Mocking, API Testing, Authentication Reuse, Debugging
 content/running-at-scale.js  Parallel Execution, Reporting, CI/CD
 content/migration.js         Migration Checklist (ticks are saved in localStorage)
+content/exercises.js         Practice exercises: Selenium snippet, starter, model answer, checks
+assets/practice.js           Practice pages: Monaco editor, Playwright types, grading
 ```
 
 `topics.js` pulls in the group files with `...window.TOPIC_GROUPS.<name>` (or single topics such as
@@ -69,6 +71,24 @@ Everything is data in the `content/` files. A topic looks like:
 - Code is written in template literals: keep it flush-left, escape `${` as `\${`, and avoid backslashes.
 - To announce a future topic, add `{ group: 'Test Design', title: 'Page Object Model', soon: true }`.
 
+## Practice exercises
+
+`#/practice` lists the exercises; `#/practice/<id>` opens one. Each exercise shows a Selenium snippet and an editor for the
+Playwright version. Nothing runs: pressing **Check** (or Cmd/Ctrl + Enter) grades the code with
+
+1. **TypeScript diagnostics** against Playwright's real type definitions,
+2. **a missing-`await` check** for actions and web-first assertions (also shown as warnings while typing),
+3. **the exercise's own checks**: regexes run against normalized code (comments removed, all strings in single
+   quotes, no whitespace except between two words), for example `getByRole('button',{name:'Save'})`.
+
+The editor is [Monaco](https://microsoft.github.io/monaco-editor/) 0.52.2 and the types come from
+`playwright-core` / `playwright` 1.65.1. Both load from jsDelivr only when a practice page opens. If they can't load,
+the page falls back to a plain textarea: the regex and `await` checks still run, and the type check is marked skipped.
+
+To add an exercise, append an object to `content/exercises.js` (the format is documented at the top of that file),
+and make sure its `solution` passes every check and type-checks cleanly. Exercises link back to the guide through
+`topic`, and each topic page lists the exercises that practise it.
+
 ## Saved in the browser
 
 Everything is stored in `localStorage`, nothing leaves the browser:
@@ -77,5 +97,6 @@ Everything is stored in `localStorage`, nothing leaves the browser:
 - `stp-side`: which code is shown (both, Selenium only, Playwright only)
 - `stp-visited`: topics opened, which drives the progress meter and the ticks on the home page
 - `check:<id>`: Migration Checklist ticks
+- `stp-solved`: exercises solved; `stp-code:<id>`: your code for each exercise
 
 Keyboard: `/` focuses search (Enter opens the first match, Esc clears it), `←` / `→` move between topics.
