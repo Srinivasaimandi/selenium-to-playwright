@@ -18,6 +18,8 @@
   const strip = html => (html || '').replace(/<[^>]+>/g, ' ');
   const pad = n => String(n).padStart(2, '0');
   const SITE = 'Selenium → Playwright';
+  const Practice = window.Practice;
+  const EXERCISES = Practice ? Practice.exercises : [];
   const REPO = 'https://github.com/Srinivasaimandi/selenium-to-playwright';
 
   const GROUP_NOTES = {
@@ -62,6 +64,9 @@
   function renderNav() {
     nav.innerHTML =
       `<a class="nav-item nav-home" href="#/" data-id="" data-search="overview home start"><span class="nav-num">◇</span><span class="nav-label">Overview</span></a>` +
+      (EXERCISES.length
+        ? `<a class="nav-item nav-practice" href="#/practice" data-id="practice" data-search="practice exercises editor code write try ${EXERCISES.map(e => e.title).join(' ').toLowerCase().replace(/"/g, '')}"><span class="nav-num">✎</span><span class="nav-label">Practice</span><em class="badge" id="practice-badge"></em></a>`
+        : '') +
       groupsOf(TOPICS).map(g => `
         <div class="nav-group">
           <div class="nav-title">${g.name}<span>${g.items.filter(t => !t.soon).length}</span></div>
@@ -91,6 +96,11 @@
       }
     }
     renderMeter();
+    const badge = $('#practice-badge');
+    if (badge) {
+      const done = Practice.solved();
+      badge.textContent = `${EXERCISES.filter(e => done.has(e.id)).length}/${EXERCISES.length}`;
+    }
   }
 
   function applyFilter() {
@@ -230,6 +240,7 @@
           </div>
           ${toc}
           ${t.sections.map(s => renderSection(t, s)).join('')}
+          ${renderPracticeLinks(t)}
           <footer class="pager">
             ${prev ? `<a class="prev" href="#/${prev.id}"><small>← Previous</small>${prev.title}</a>` : '<span></span>'}
             ${next ? `<a class="next" href="#/${next.id}"><small>Next →</small>${next.title}</a>` : '<span></span>'}
@@ -238,6 +249,20 @@
         ${rail}
       </div>`;
     watchSections();
+  }
+
+  const escHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+  function renderPracticeLinks(t) {
+    const list = EXERCISES.filter(e => e.topic === t.id);
+    if (!list.length) return '';
+    const done = Practice.solved();
+    return `<aside class="practice-cta">
+      <div><div class="kicker">// try it yourself</div><strong>Practise this in the editor</strong>
+        <p>Translate a Selenium snippet into Playwright, with type checking and instant feedback.</p></div>
+      <div class="practice-links">${list.map(e =>
+        `<a href="#/practice/${e.id}"${done.has(e.id) ? ' class="done"' : ''}>${escHtml(e.title)}<span>${done.has(e.id) ? 'Solved ✓' : 'Start →'}</span></a>`).join('')}</div>
+    </aside>`;
   }
 
   function renderHome() {
@@ -276,6 +301,7 @@ Assert.assertEquals(heading.getText(), "Welcome");`,
             ${started
               ? `<a class="btn btn-primary" href="#/${resume.id}">Continue: ${resume.title} <span class="arrow">→</span></a>`
               : `<a class="btn btn-primary" href="#/${LIVE[0].id}">Start with ${LIVE[0].title} <span class="arrow">→</span></a>`}
+            ${EXERCISES.length ? `<a class="btn" href="#/practice">Practise in the editor</a>` : ''}
             <a class="btn" href="#/cheat-sheet">Open the cheat sheet</a>
           </div>
           <div class="stats">
@@ -303,6 +329,18 @@ Assert.assertEquals(heading.getText(), "Welcome");`,
           <li><strong>Contexts, not drivers.</strong> Each test gets a fresh browser context in milliseconds. Isolation and parallelism are the default.</li>
           <li><strong><code>await</code> everything.</strong> Actions and assertions return Promises; a missing <code>await</code> is the classic beginner bug.</li>
         </ol>
+
+        ${EXERCISES.length ? `
+        <div class="block-head">
+          <div><div class="kicker">// hands on</div><h2>Practise in the editor</h2></div>
+          <p>${EXERCISES.length} exercises with instant checks. Nothing to install.</p>
+        </div>
+        <a class="practice-banner" href="#/practice">
+          <span class="pb-text"><strong>Translate it yourself.</strong> Read a Selenium snippet, write the Playwright version
+            in an editor that knows the Playwright API, and get instant checks for type errors, missing <code>await</code>s and
+            the right idioms.</span>
+          <span class="pb-steps">${EXERCISES.slice(0, 4).map((e, k) => `<span><i>${pad(k + 1)}</i>${escHtml(e.title)}</span>`).join('')}<span class="more">+ ${EXERCISES.length - 4} more →</span></span>
+        </a>` : ''}
 
         <div class="block-head">
           <div><div class="kicker">// the curriculum</div><h2>Every topic</h2></div>
@@ -369,6 +407,18 @@ Assert.assertEquals(heading.getText(), "Welcome");`,
 
   function route() {
     const [, id = '', sec] = location.hash.split('/');
+    if (Practice) Practice.leave();
+    if (id === 'practice' && Practice) {
+      const ex = sec && EXERCISES.find(e => e.id === sec);
+      if (ex) Practice.renderExercise(main, ex, { onSolved: () => syncNav('practice') });
+      else Practice.renderList(main);
+      syncNav('practice');
+      document.title = ex ? `${ex.title} · Practice · ${SITE}` : `Practice · ${SITE}`;
+      document.body.classList.remove('nav-open');
+      window.scrollTo(0, 0);
+      watchSections();
+      return;
+    }
     const topic = LIVE.find(t => t.id === id);
     if (topic) markVisited(topic.id);
     if (topic) renderTopic(topic); else renderHome();

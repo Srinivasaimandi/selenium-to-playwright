@@ -1,0 +1,539 @@
+/* Practice exercises: translate a Selenium (Java) snippet into Playwright (TypeScript).
+ *
+ * Exercise: { id, title, topic, level, brief, selenium, starter?, solution, checks: [...], hints?: [...] }
+ *   topic     id of the guide topic it practises (linked from the exercise and shown on that topic's page)
+ *   level     'Warm-up' | 'Core' | 'Stretch'
+ *   brief     HTML: what the page under test looks like, so the user can pick good locators
+ *   starter   code the editor starts with (defaults to an empty test named after the exercise)
+ *
+ * Check:  { label, re }            passes when the regex matches the normalized code
+ *         { label, re, absent }    passes when it does NOT match
+ *         { label, test: code => boolean }
+ *   Normalized code has comments removed, every string in single quotes, and no whitespace except a single
+ *   space between two words: `await page.getByRole('button',{name:'Save'}).click()`.
+ *   Two checks are added to every exercise automatically: "no type errors" and "every action is awaited".
+ */
+(function () {
+  const testStarter = name => `import { test, expect } from '@playwright/test';
+
+test('${name}', async ({ page }) => {
+  // Translate the Selenium code into Playwright here.
+
+});
+`;
+  const before = (a, b) => code => {
+    const i = code.search(a);
+    const j = code.search(b);
+    return i !== -1 && j !== -1 && i < j;
+  };
+
+  window.EXERCISES = [
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'open-and-check',
+      title: 'Open a page and check where you are',
+      topic: 'navigation',
+      level: 'Warm-up',
+      brief: `Open the sign-in page and assert its title and URL. In Playwright, page-level checks are web-first
+        assertions on <code>page</code> itself, so they retry while the page settles.`,
+      selenium: `
+driver.get("https://shop.example.com/login");
+Assert.assertEquals(driver.getTitle(), "Sign in · Shop");
+Assert.assertTrue(driver.getCurrentUrl().contains("/login"));`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('open and check', async ({ page }) => {
+  await page.goto('https://shop.example.com/login');
+  await expect(page).toHaveTitle('Sign in · Shop');
+  await expect(page).toHaveURL(/\\/login/);
+});
+`,
+      checks: [
+        { label: 'Opens the sign-in page with <code>page.goto()</code>', re: /page\.goto\('[^']*\/login'\)/ },
+        { label: 'Asserts the title with <code>toHaveTitle()</code>', re: /expect\(page\)\.toHaveTitle\('Sign in · Shop'\)/ },
+        { label: 'Asserts the URL with <code>toHaveURL()</code>', re: /expect\(page\)\.toHaveURL\(/ },
+        { label: "Doesn't snapshot <code>page.title()</code> or <code>page.url()</code> into <code>expect</code>", re: /expect\((await )?page\.(title|url)\(\)\)/, absent: true },
+      ],
+      hints: [
+        `<code>await expect(page).toHaveTitle('…')</code> and <code>await expect(page).toHaveURL(/login/)</code>.`,
+        `<code>toHaveURL</code> accepts a string or a regular expression, which is the closest match to <code>contains()</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'hooks',
+      title: '@BeforeMethod becomes beforeEach',
+      topic: 'first-test',
+      level: 'Warm-up',
+      brief: `A TestNG class with a setup method and one test. Recreate both with Playwright Test. The config has
+        <code>baseURL</code> set, so <code>page.goto('/dashboard')</code> works. The greeting is the page's only
+        <code>&lt;h1&gt;</code>.`,
+      selenium: `
+@BeforeMethod
+public void openDashboard() {
+    driver.get(BASE_URL + "/dashboard");
+}
+
+@Test
+public void showsGreeting() {
+    WebElement h1 = driver.findElement(By.tagName("h1"));
+    Assert.assertEquals(h1.getText(), "Hello, Ada");
+}`,
+      starter: `import { test, expect } from '@playwright/test';
+
+// Write a beforeEach hook and one test here.
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/dashboard');
+});
+
+test('shows greeting', async ({ page }) => {
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hello, Ada');
+});
+`,
+      checks: [
+        { label: 'Uses a <code>test.beforeEach</code> hook', re: /test\.beforeEach\(async\(\{page\}\)=>/ },
+        { label: 'The hook opens <code>/dashboard</code>', re: /page\.goto\('[^']*\/dashboard'\)/ },
+        { label: 'Declares a <code>test(…)</code> with the <code>page</code> fixture', re: /test\('[^']+',async\(\{page\}\)=>/ },
+        { label: 'Asserts the heading text with <code>toHaveText()</code>', re: /\)\.toHaveText\('Hello, Ada'\)/ },
+        { label: 'Finds the heading by role, not by tag name', re: /getByRole\('heading'/ },
+      ],
+      hints: [
+        `Hooks receive fixtures just like tests: <code>test.beforeEach(async ({ page }) => { … })</code>.`,
+        `<code>page.getByRole('heading', { level: 1 })</code> targets the <code>&lt;h1&gt;</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'login-form',
+      title: 'Fill a login form the user-facing way',
+      topic: 'locators',
+      level: 'Warm-up',
+      brief: `The inputs have visible labels <strong>Email</strong> and <strong>Password</strong>, and the submit
+        button reads <strong>Sign in</strong>. Use locators a user would recognise instead of ids and CSS.`,
+      selenium: `
+driver.findElement(By.id("email")).sendKeys("ada@example.com");
+driver.findElement(By.id("password")).sendKeys("s3cret!");
+driver.findElement(By.cssSelector("button[type='submit']")).click();`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('login form', async ({ page }) => {
+  await page.getByLabel('Email').fill('ada@example.com');
+  await page.getByLabel('Password').fill('s3cret!');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+});
+`,
+      checks: [
+        { label: 'Finds the email field with <code>getByLabel(\'Email\')</code>', re: /getByLabel\('Email'/ },
+        { label: 'Finds the password field with <code>getByLabel(\'Password\')</code>', re: /getByLabel\('Password'/ },
+        { label: 'Types both values with <code>fill()</code>', test: c => /\.fill\('ada@example\.com'\)/.test(c) && /\.fill\('s3cret!'\)/.test(c) },
+        { label: 'Clicks the button found by role and name', re: /getByRole\('button',\{name:'Sign in'[^}]*\}\)\.click\(\)/ },
+        { label: 'No ids or CSS selectors', re: /locator\('[#.[]|locator\('button/, absent: true },
+      ],
+      hints: [
+        `<code>sendKeys</code> becomes <code>fill</code>, which clears the field first.`,
+        `<code>page.getByRole('button', { name: 'Sign in' })</code> matches the accessible name, which is the button text.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'delete-the-wait',
+      title: 'Delete the WebDriverWait',
+      topic: 'waits',
+      level: 'Core',
+      brief: `Clicking <strong>Save</strong> shows a toast, <code>&lt;div role="status"&gt;Changes saved&lt;/div&gt;</code>,
+        a moment later. In Playwright the wait and the check collapse into one web-first assertion.`,
+      selenium: `
+driver.findElement(By.id("save")).click();
+WebDriverWait wait = new WebDriverWait(driver, Duration.ofSeconds(10));
+WebElement toast = wait.until(
+    ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".toast")));
+Assert.assertEquals(toast.getText(), "Changes saved");`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('delete the wait', async ({ page }) => {
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Changes saved');
+});
+`,
+      checks: [
+        { label: 'Clicks the <strong>Save</strong> button by role', re: /getByRole\('button',\{name:'Save'[^}]*\}\)\.click\(\)/ },
+        { label: 'Checks the toast with a retrying <code>toHaveText()</code>', re: /expect\([^;]*\)\.toHaveText\('Changes saved'\)/ },
+        { label: 'No fixed sleep (<code>waitForTimeout</code>)', re: /waitForTimeout/, absent: true },
+        { label: 'No separate wait step (<code>waitForSelector</code> / <code>waitFor</code>)', re: /waitForSelector|\.waitFor\(/, absent: true },
+      ],
+      hints: [
+        `<code>click()</code> already waits for the button to be visible and enabled.`,
+        `<code>await expect(locator).toHaveText('…')</code> retries until the text appears or the timeout passes.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'retrying-assertions',
+      title: 'Assert the locator, not its value',
+      topic: 'assertions',
+      level: 'Core',
+      brief: `Three elements carry test ids: <code>order-status</code>, <code>track</code> and <code>cancel</code>.
+        Translate each assertion into its web-first equivalent. This is the most common migration mistake.`,
+      selenium: `
+WebElement status = driver.findElement(By.cssSelector("[data-testid='order-status']"));
+Assert.assertEquals(status.getText(), "Shipped");
+
+WebElement track = driver.findElement(By.cssSelector("[data-testid='track']"));
+Assert.assertTrue(track.isDisplayed());
+
+WebElement cancel = driver.findElement(By.cssSelector("[data-testid='cancel']"));
+Assert.assertFalse(cancel.isEnabled());`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('retrying assertions', async ({ page }) => {
+  await expect(page.getByTestId('order-status')).toHaveText('Shipped');
+  await expect(page.getByTestId('track')).toBeVisible();
+  await expect(page.getByTestId('cancel')).toBeDisabled();
+});
+`,
+      checks: [
+        { label: 'Uses <code>getByTestId()</code>', re: /getByTestId\('(order-status|track|cancel)'\)/ },
+        { label: 'Status text: <code>toHaveText(\'Shipped\')</code>', re: /\)\.toHaveText\('Shipped'\)/ },
+        { label: 'Track button: <code>toBeVisible()</code>', re: /\)\.toBeVisible\(\)/ },
+        { label: 'Cancel button: <code>toBeDisabled()</code>', re: /\)\.(toBeDisabled\(\)|not\.toBeEnabled\(\))/ },
+        { label: 'Never <code>expect(await …)</code>: pass the locator itself', re: /expect\(await /, absent: true },
+        { label: 'No <code>isVisible()</code> / <code>isEnabled()</code> snapshots', re: /\.(isVisible|isEnabled|isDisabled|textContent|innerText)\(\)/, absent: true },
+      ],
+      hints: [
+        `<code>expect(await status.textContent()).toBe('Shipped')</code> reads once and fails if the text is late.`,
+        `<code>await expect(page.getByTestId('order-status')).toHaveText('Shipped')</code> keeps retrying.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'list-items',
+      title: 'Lists without findElements',
+      topic: 'locators',
+      level: 'Core',
+      brief: `The cart is a <code>&lt;ul&gt;</code> with three <code>&lt;li&gt;</code> items. A Playwright locator can
+        match many elements; assert on the whole list, or pick one with <code>first()</code> / <code>nth()</code>.`,
+      selenium: `
+List<WebElement> items = driver.findElements(By.cssSelector("ul.cart li"));
+Assert.assertEquals(items.size(), 3);
+Assert.assertEquals(items.get(0).getText(), "Coffee beans");
+Assert.assertTrue(items.get(2).getText().contains("Grinder"));`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('list items', async ({ page }) => {
+  const items = page.getByRole('listitem');
+  await expect(items).toHaveCount(3);
+  await expect(items.first()).toHaveText('Coffee beans');
+  await expect(items.nth(2)).toContainText('Grinder');
+});
+`,
+      checks: [
+        { label: 'Counts with <code>toHaveCount(3)</code>', re: /\.toHaveCount\(3\)/ },
+        { label: 'First item: <code>first()</code> or <code>nth(0)</code> + <code>toHaveText</code>', re: /(first\(\)|nth\(0\))\)\.toHaveText\('Coffee beans'\)/ },
+        { label: 'Third item: <code>nth(2)</code> + <code>toContainText</code>', re: /(nth\(2\)|last\(\))\)\.toContainText\('Grinder'\)/ },
+        { label: 'No <code>count()</code> snapshot', re: /\.count\(\)/, absent: true },
+      ],
+      hints: [
+        `<code>page.getByRole('listitem')</code> or <code>page.locator('ul.cart li')</code> both match all three items.`,
+        `<code>nth()</code> is zero-based, like <code>List.get()</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'form-controls',
+      title: 'Dropdowns, checkboxes and uploads',
+      topic: 'actions',
+      level: 'Core',
+      brief: `Three labelled controls: a <code>&lt;select&gt;</code> labelled <strong>Country</strong>, a checkbox
+        labelled <strong>I accept the terms</strong>, and a file input labelled <strong>Profile photo</strong>.`,
+      selenium: `
+new Select(driver.findElement(By.id("country"))).selectByVisibleText("Canada");
+
+WebElement terms = driver.findElement(By.id("terms"));
+if (!terms.isSelected()) {
+    terms.click();
+}
+
+driver.findElement(By.id("avatar")).sendKeys("/tmp/avatar.png");`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('form controls', async ({ page }) => {
+  await page.getByLabel('Country').selectOption('Canada');
+  await page.getByLabel('I accept the terms').check();
+  await page.getByLabel('Profile photo').setInputFiles('/tmp/avatar.png');
+});
+`,
+      checks: [
+        { label: 'Picks the country with <code>selectOption()</code>', re: /selectOption\(('Canada'|\{label:'Canada'\})\)/ },
+        { label: 'Ticks the box with <code>check()</code>', re: /\.check\(\)/ },
+        { label: 'No <code>if (!isSelected())</code> guard: <code>check()</code> is already idempotent', re: /\bif\(/, absent: true },
+        { label: 'Uploads with <code>setInputFiles()</code>', re: /setInputFiles\('\/tmp\/avatar\.png'\)/ },
+      ],
+      hints: [
+        `There is no <code>Select</code> helper class: <code>selectOption</code> lives on the locator.`,
+        `<code>check()</code> does nothing if the box is already ticked, and verifies it ended up checked.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'table-row',
+      title: 'Find a row, click its button',
+      topic: 'tables',
+      level: 'Core',
+      brief: `A users table where every row has an <strong>Edit</strong> button. Click the one in the row for
+        <code>ada@example.com</code>, without looping over rows.`,
+      selenium: `
+List<WebElement> rows = driver.findElements(By.cssSelector("#users tbody tr"));
+for (WebElement row : rows) {
+    if (row.getText().contains("ada@example.com")) {
+        row.findElement(By.cssSelector("button.edit")).click();
+        break;
+    }
+}`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('table row', async ({ page }) => {
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'ada@example.com' })
+    .getByRole('button', { name: 'Edit' })
+    .click();
+});
+`,
+      checks: [
+        { label: 'Starts from the rows: <code>getByRole(\'row\')</code> or a <code>tr</code> locator', re: /getByRole\('row'|locator\('[^']*tr'\)/ },
+        { label: 'Narrows to one row with <code>filter({ hasText })</code>', re: /filter\(\{hasText:('ada@example\.com'|\/[^/]*ada[^/]*\/[a-z]*)\}\)/ },
+        { label: 'Clicks the <strong>Edit</strong> button inside that row', re: /getByRole\('button',\{name:'Edit'[^}]*\}\)\.click\(\)/ },
+        { label: 'No loop: the locator does the searching', re: /\bfor\(|\.all\(\)|forEach\(/, absent: true },
+      ],
+      hints: [
+        `Locators chain: <code>page.getByRole('row').filter({ hasText: '…' })</code> is still a locator.`,
+        `Calling <code>.getByRole('button', …)</code> on that row searches only inside it.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iframe',
+      title: 'Type into an iframe without switching',
+      topic: 'frames-tabs-alerts',
+      level: 'Core',
+      brief: `The card field lives in <code>&lt;iframe id="payment"&gt;</code> and is labelled
+        <strong>Card number</strong>. The <strong>Pay now</strong> button is on the main page.`,
+      selenium: `
+driver.switchTo().frame("payment");
+driver.findElement(By.name("card")).sendKeys("4242 4242 4242 4242");
+driver.switchTo().defaultContent();
+driver.findElement(By.id("pay")).click();`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('iframe', async ({ page }) => {
+  const payment = page.frameLocator('#payment');
+  await payment.getByLabel('Card number').fill('4242 4242 4242 4242');
+  await page.getByRole('button', { name: 'Pay now' }).click();
+});
+`,
+      checks: [
+        { label: 'Scopes into the frame with <code>frameLocator()</code> or <code>contentFrame()</code>', re: /frameLocator\('[^']+'\)|\.contentFrame\(\)/ },
+        { label: 'Fills the card number', re: /\.fill\('4242 4242 4242 4242'\)/ },
+        { label: 'Clicks <strong>Pay now</strong> on the main page', re: /page\.getByRole\('button',\{name:'Pay now'[^}]*\}\)\.click\(\)/ },
+        { label: 'Uses a frame locator rather than <code>page.frame()</code>', re: /page\.frame\(/, absent: true },
+      ],
+      hints: [
+        `<code>page.frameLocator('#payment')</code> returns something you can call <code>getByLabel</code> on.`,
+        `There's nothing to switch back from: keep using <code>page</code> for the main document.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'dialog',
+      title: 'Accept a confirm() dialog',
+      topic: 'frames-tabs-alerts',
+      level: 'Core',
+      brief: `Clicking <strong>Delete project</strong> opens <code>confirm('Delete this project?')</code>. Playwright
+        dismisses dialogs automatically unless you register a handler <em>before</em> the click.`,
+      selenium: `
+driver.findElement(By.id("delete")).click();
+Alert alert = driver.switchTo().alert();
+Assert.assertEquals(alert.getText(), "Delete this project?");
+alert.accept();`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('dialog', async ({ page }) => {
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toBe('Delete this project?');
+    await dialog.accept();
+  });
+  await page.getByRole('button', { name: 'Delete project' }).click();
+});
+`,
+      checks: [
+        { label: 'Registers a <code>dialog</code> handler', re: /page\.(once|on)\('dialog',/ },
+        { label: 'The handler is registered before the click', test: before(/page\.(once|on)\('dialog'/, /Delete project'[^}]*\}\)\.click\(\)/) },
+        { label: 'Checks the message with <code>dialog.message()</code>', re: /\.message\(\)\)\.toBe\('Delete this project\?'\)/ },
+        { label: 'Accepts the dialog', re: /\.accept\(\)/ },
+      ],
+      hints: [
+        `<code>page.once('dialog', async dialog => { … })</code> handles exactly the next dialog.`,
+        `Inside the handler, <code>expect(dialog.message()).toBe('…')</code> is a plain, non-retrying check, so no <code>await</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'new-tab',
+      title: 'Follow a link into a new tab',
+      topic: 'frames-tabs-alerts',
+      level: 'Core',
+      brief: `The <strong>Open invoice</strong> link has <code>target="_blank"</code>. Instead of juggling window
+        handles, wait for the <code>popup</code> event, which gives you the new tab as its own <code>Page</code>.`,
+      selenium: `
+String original = driver.getWindowHandle();
+driver.findElement(By.linkText("Open invoice")).click();
+for (String handle : driver.getWindowHandles()) {
+    if (!handle.equals(original)) {
+        driver.switchTo().window(handle);
+    }
+}
+Assert.assertTrue(driver.getTitle().contains("Invoice"));`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('new tab', async ({ page }) => {
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('link', { name: 'Open invoice' }).click();
+  const invoice = await popupPromise;
+  await expect(invoice).toHaveTitle(/Invoice/);
+});
+`,
+      checks: [
+        { label: "Waits for the <code>'popup'</code> event (or the context's <code>'page'</code> event)", re: /waitForEvent\('(popup|page)'\)/ },
+        { label: 'Starts waiting before clicking the link', test: before(/waitForEvent\('(popup|page)'\)/, /Open invoice'[^}]*\}\)\.click\(\)/) },
+        { label: 'Clicks the link by role and name', re: /getByRole\('link',\{name:'Open invoice'[^}]*\}\)\.click\(\)/ },
+        { label: 'Asserts the title on the new tab, not the original page', re: /expect\((?!page\))[\w$]+\)\.toHaveTitle\(/ },
+      ],
+      hints: [
+        `Store the promise first: <code>const popupPromise = page.waitForEvent('popup');</code>, then click, then <code>await popupPromise</code>.`,
+        `If you await the event before clicking, it waits forever because the click never happens.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'mock-api',
+      title: 'Mock an API response',
+      topic: 'network-mocking',
+      level: 'Stretch',
+      brief: `The orders page calls <code>GET /api/orders</code>. When it returns an empty array, the page shows
+        <strong>No orders yet</strong>. Mock the call, open the page, and check the empty state.`,
+      selenium: `
+try (NetworkInterceptor interceptor = new NetworkInterceptor(
+        driver,
+        Route.matching(req -> req.getUri().contains("/api/orders"))
+            .to(() -> req -> new HttpResponse()
+                .setStatus(200)
+                .addHeader("Content-Type", "application/json")
+                .setContent(Contents.utf8String("[]"))))) {
+    driver.get("https://shop.example.com/orders");
+    Assert.assertTrue(driver.findElement(By.id("empty-state")).isDisplayed());
+}`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('mock api', async ({ page }) => {
+  await page.route('**/api/orders', route => route.fulfill({ json: [] }));
+  await page.goto('https://shop.example.com/orders');
+  await expect(page.getByText('No orders yet')).toBeVisible();
+});
+`,
+      checks: [
+        { label: 'Intercepts <code>/api/orders</code> with <code>page.route()</code>', re: /page\.route\(('[^']*api\/orders[^']*'|\/[^,]*api[^,]*orders[^,]*\/)/ },
+        { label: 'Fulfils with an empty JSON array', re: /fulfill\(\{[^)]*(json:\[\]|body:'\[\]')/ },
+        { label: 'Sets up the route before navigating', test: before(/page\.route\(/, /page\.goto\(/) },
+        { label: 'Asserts <strong>No orders yet</strong> is visible', re: /getByText\('No orders yet'[^)]*\)\)\.toBeVisible\(\)/ },
+      ],
+      hints: [
+        `<code>route.fulfill({ json: [] })</code> sets the body and the <code>Content-Type</code> header for you.`,
+        `Glob patterns like <code>'**/api/orders'</code> match any host.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'page-object',
+      title: 'Port a PageFactory page object',
+      topic: 'page-objects',
+      level: 'Stretch',
+      brief: `Rewrite the page object as a TypeScript class. Fields become <code>Locator</code>s built in the
+        constructor; methods become <code>async</code>. The form has labels <strong>Email</strong> and
+        <strong>Password</strong> and a <strong>Sign in</strong> button.`,
+      selenium: `
+public class LoginPage {
+    @FindBy(id = "email") private WebElement email;
+    @FindBy(id = "password") private WebElement password;
+    @FindBy(css = "button[type='submit']") private WebElement submit;
+
+    public LoginPage(WebDriver driver) {
+        PageFactory.initElements(driver, this);
+    }
+
+    public void login(String user, String pass) {
+        email.sendKeys(user);
+        password.sendKeys(pass);
+        submit.click();
+    }
+}`,
+      starter: `import type { Page, Locator } from '@playwright/test';
+
+export class LoginPage {
+  // Locator fields, a constructor that takes a Page, and an async login method.
+}
+`,
+      solution: `import type { Page, Locator } from '@playwright/test';
+
+export class LoginPage {
+  readonly email: Locator;
+  readonly password: Locator;
+  readonly submit: Locator;
+
+  constructor(readonly page: Page) {
+    this.email = page.getByLabel('Email');
+    this.password = page.getByLabel('Password');
+    this.submit = page.getByRole('button', { name: 'Sign in' });
+  }
+
+  async login(user: string, pass: string) {
+    await this.email.fill(user);
+    await this.password.fill(pass);
+    await this.submit.click();
+  }
+}
+`,
+      checks: [
+        { label: 'Fields are typed as <code>Locator</code>', test: c => (c.match(/:Locator\b/g) || []).length >= 3 },
+        { label: 'The constructor takes a <code>Page</code>', re: /constructor\(((private|public|protected|readonly) )*[\w$]+:Page\)/ },
+        { label: 'Locators are built with <code>getByLabel</code> / <code>getByRole</code>', test: c => /getByLabel\('Email'/.test(c) && /getByLabel\('Password'/.test(c) && /getByRole\('button',\{name:'Sign in'/.test(c) },
+        { label: 'An <code>async login(user, pass)</code> method', re: /async login\([\w$]+:string,[\w$]+:string\)/ },
+        { label: 'It fills both fields and clicks submit', test: c => (c.match(/\.fill\(/g) || []).length >= 2 && /\.click\(\)/.test(c) },
+      ],
+      hints: [
+        `<code>constructor(readonly page: Page)</code> declares and assigns the field in one go.`,
+        `Methods that act on the page must be <code>async</code> and <code>await</code> every action.`,
+      ],
+    },
+  ];
+
+  window.EXERCISES.forEach(ex => {
+    ex.selenium = ex.selenium.replace(/^\n/, '');
+    if (!ex.starter) ex.starter = testStarter(ex.id.replace(/-/g, ' '));
+  });
+})();
