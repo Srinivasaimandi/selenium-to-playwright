@@ -478,11 +478,15 @@
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
   const pad = n => String(n).padStart(2, '0');
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const LEVELS = ['Warm-up', 'Core', 'Stretch', 'Interview'];
+  const LEVELS = ['Warm-up', 'Core', 'Stretch', 'Fix it', 'Find the bug', 'Refactor', 'Capstone', 'Interview'];
   const LEVEL_NOTES = {
     'Warm-up': 'One idea each: navigation, hooks, user-facing locators.',
     'Core': 'The everyday translations: waits, assertions, lists, forms, frames, dialogs and tabs.',
     'Stretch': 'Things that look different in Playwright: network mocking and page objects.',
+    'Fix it': 'Working Playwright tests full of Selenium habits. Make them fast and reliable.',
+    'Find the bug': 'Tests that type-check but are wrong. Read the symptom, find the cause.',
+    'Refactor': 'Duplicated test code to restructure into fixtures, page objects and helpers.',
+    'Capstone': 'A whole Selenium test class or suite to migrate in one go.',
     'Interview': 'Scenario questions that recur in Playwright interviews, answered in code.',
   };
   const fileOf = ex => ex.file || (/export class/.test(ex.starter) ? 'login-page.ts' : `${ex.id}.spec.ts`);
@@ -511,7 +515,7 @@
         <p class="lead">Each exercise gives you a piece of Selenium Java. Rewrite it in Playwright TypeScript in a real
           code editor that knows the Playwright API: autocomplete, inline docs, and red underlines for mistakes.</p>
         <ol class="how">
-          <li><b>Read</b> the Selenium code and the short brief about the page.</li>
+          <li><b>Read</b> the Selenium code, or the problem with an existing test, and the short brief.</li>
           <li><b>Write</b> the Playwright version. The editor type-checks against Playwright ${PW_VERSION}.</li>
           <li><b>Check</b> with the button or <kbd>${MOD}</kbd> + <kbd>Enter</kbd>, then compare with the model answer.</li>
         </ol>
@@ -564,10 +568,14 @@
 
         <div class="ex-grid">
           <div class="ex-left">
-            <div class="code-panel">
+            ${ex.selenium ? `<div class="code-panel">
               <div class="pane-head sel"><span class="tool"><i class="dot dot-sel"></i>Selenium <small>${({ xml: 'XML', shell: 'Shell' })[ex.seleniumLang] || 'Java'}</small></span><span class="file">translate this</span></div>
               <pre class="cell sel"><code>${hl(ex.selenium, ex.seleniumLang || 'java')}</code></pre>
-            </div>
+            </div>` : `<div class="problem-panel">
+              <div class="problem-head">${ex.level === 'Find the bug' ? 'The symptom' : 'The problem'}</div>
+              <div class="problem-body">${ex.problem || ''}</div>
+              <div class="problem-foot">The test to ${ex.level === 'Refactor' ? 'refactor' : 'fix'} is in the editor.</div>
+            </div>`}
 
             <div class="checks" id="checks">
               <div class="checks-head"><span>Checks</span><span class="score" id="score">not run yet</span></div>
@@ -675,12 +683,15 @@
       }
     }
 
+    // "Find the bug" exercises keep the missing-await underline hidden until the first Check, so it doesn't give the bug away
+    const showLiveHints = () => ex.level !== 'Find the bug' || state.checked;
+
     function onChange(code) {
       localStorage.setItem(codeKey(ex.id), code);
       clearTimeout(state.timer);
       state.timer = setTimeout(() => {
         if (current !== state || !state.editor) return;
-        state.editor.setAwaitMarkers(findMissingAwaits(state.editor.getValue()));
+        if (showLiveHints()) state.editor.setAwaitMarkers(findMissingAwaits(state.editor.getValue()));
         if (state.checked) check();
       }, 700);
     }
@@ -694,7 +705,7 @@
         state.editor = editor;
         status.textContent = editor.kind === 'monaco' ? `type-checked · Playwright ${PW_VERSION}` : 'plain editor (offline mode)';
         status.classList.toggle('offline', editor.kind !== 'monaco');
-        editor.setAwaitMarkers(findMissingAwaits(editor.getValue()));
+        if (showLiveHints()) editor.setAwaitMarkers(findMissingAwaits(editor.getValue()));
       });
 
     $('#check').addEventListener('click', check);

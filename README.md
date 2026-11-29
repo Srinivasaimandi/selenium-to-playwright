@@ -3,7 +3,8 @@
 A side-by-side guide that teaches Selenium (Java) engineers Playwright (TypeScript).
 Every topic shows Selenium on the left and Playwright on the right; equivalent lines share a row.
 
-The guide has **52 topics in 11 groups** (192 sections), plus **52 practice exercises** in a type-checked editor (including 11 based on common interview questions):
+The guide has **52 topics in 11 groups** (192 sections), plus **67 practice exercises** in a type-checked editor (Selenium translations, plus fix-it, find-the-bug, refactor,
+capstone and interview challenges):
 Getting Started · Core Concepts · Tooling · Configuration · Test Design · Beyond Selenium · Visual & Accessibility ·
 Advanced Browser Control · Running at Scale · Strategy & Ecosystem · Reference.
 
@@ -82,8 +83,9 @@ Everything is data in the `content/` files. A topic looks like:
 
 ## Practice exercises
 
-`#/practice` lists the exercises; `#/practice/<id>` opens one. Each exercise shows a Selenium snippet and an editor for the
-Playwright version. Nothing runs: pressing **Check** (or Cmd/Ctrl + Enter) grades the code with
+`#/practice` lists the exercises; `#/practice/<id>` opens one. Most exercises show a Selenium snippet and an editor for the
+Playwright version. Fix-it, find-the-bug and refactor challenges instead start with an existing Playwright test in the
+editor and describe the problem (the `problem` field); interview exercises also show the question they're based on. Nothing runs: pressing **Check** (or Cmd/Ctrl + Enter) grades the code with
 
 1. **TypeScript diagnostics** against Playwright's real type definitions,
 2. **a missing-`await` check** for actions and web-first assertions (also shown as warnings while typing),
