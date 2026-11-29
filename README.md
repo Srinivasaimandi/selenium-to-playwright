@@ -3,7 +3,7 @@
 A side-by-side guide that teaches Selenium (Java) engineers Playwright (TypeScript).
 Every topic shows Selenium on the left and Playwright on the right; equivalent lines share a row.
 
-The guide has **52 topics in 11 groups** (192 sections), plus **41 practice exercises** in a type-checked editor:
+The guide has **52 topics in 11 groups** (192 sections), plus **52 practice exercises** in a type-checked editor (including 11 based on common interview questions):
 Getting Started · Core Concepts · Tooling · Configuration · Test Design · Beyond Selenium · Visual & Accessibility ·
 Advanced Browser Control · Running at Scale · Strategy & Ecosystem · Reference.
 

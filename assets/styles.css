@@ -1034,6 +1034,26 @@ body[data-side="pw"] .cheat .sel { display: none; }
 .level-warmup { color: var(--tip); border-color: color-mix(in srgb, var(--tip) 30%, var(--border)); }
 .level-core { color: var(--pw); border-color: color-mix(in srgb, var(--pw) 30%, var(--border)); }
 .level-stretch { color: var(--sel); border-color: color-mix(in srgb, var(--sel) 30%, var(--border)); }
+.level-interview { color: var(--text-2); border-color: var(--border-strong); background: var(--surface); }
+.ex-question {
+  max-width: 860px;
+  margin: 4px 0 18px;
+  padding: 14px 18px;
+  border-left: 3px solid var(--pw);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--pw-soft);
+  font: italic 500 19px/1.5 var(--serif);
+  color: var(--text);
+}
+.ex-question span {
+  display: block;
+  margin-bottom: 4px;
+  font: 700 11px var(--sans);
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pw);
+}
 
 /* practice home */
 .practice-home { max-width: 1180px; }

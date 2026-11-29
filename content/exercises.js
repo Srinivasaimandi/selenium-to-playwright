@@ -2,7 +2,8 @@
  *
  * Exercise: { id, title, topic, level, brief, selenium, starter?, solution, checks: [...], hints?: [...] }
  *   topic     id of the guide topic it practises (linked from the exercise and shown on that topic's page)
- *   level     'Warm-up' | 'Core' | 'Stretch'
+ *   level     'Warm-up' | 'Core' | 'Stretch' | 'Interview'
+ *   question  (optional) the interview question the exercise is based on, shown above the brief
  *   brief     HTML: what the page under test looks like, so the user can pick good locators
  *   starter   code the editor starts with (defaults to an empty test named after the exercise)
  *   file      file name shown above the editor (defaults to <id>.spec.ts)
@@ -1953,10 +1954,462 @@ test('fake share', async ({ page }) => {
         `The fake runs asynchronously, so check the list with <code>expect.poll(() =&gt; shared)</code>.`,
       ],
     },
+    /* ================================================================== */
+    /* Interview questions: scenarios that recur across Playwright interview guides */
+    /* ================================================================== */
+    {
+      id: 'iv-strict-mode',
+      title: 'The locator matches two buttons',
+      topic: 'locators',
+      level: 'Interview',
+      question: `Your click fails with "strict mode violation: resolved to 2 elements". Why, and how do you fix it without .first()?`,
+      brief: `The page lists products, each with a <strong>Delete</strong> button, and a dialog named <strong>Confirm
+        delete</strong> that also has a <strong>Delete</strong> button. Click the one in the dialog. Selenium silently clicks
+        whichever comes first in the DOM; Playwright refuses to guess.`,
+      selenium: `
+driver.findElement(By.xpath("//button[text()='Delete']")).click();
+// clicks the first match in the DOM: here, the product's button, not the dialog's`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('strict mode', async ({ page }) => {
+  await page
+    .getByRole('dialog', { name: 'Confirm delete' })
+    .getByRole('button', { name: 'Delete' })
+    .click();
+});
+`,
+      checks: [
+        { label: 'Scopes the search to the <strong>Confirm delete</strong> dialog', test: c => /getByRole\('dialog',\{name:'Confirm delete'/.test(c) && !/page\.getByRole\('button',\{name:'Delete'/.test(c) },
+        { label: 'Clicks the <strong>Delete</strong> button inside it', re: /getByRole\('button',\{name:'Delete'[^}]*\}\)\.click\(\)/ },
+        { label: 'No <code>.first()</code>, <code>.last()</code> or <code>.nth()</code> to silence the error', re: /\.(first|last|nth)\(/, absent: true },
+      ],
+      hints: [
+        `Strict mode is the point: an ambiguous locator is a bug waiting to click the wrong thing.`,
+        `Start from the container that makes it unique (the dialog, a row, a card), then find the button inside it.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-overlay',
+      title: 'A loading overlay covers the button',
+      topic: 'waits',
+      level: 'Interview',
+      question: `A spinner overlay sometimes covers the Save button and the test fails. A teammate added force: true. What's wrong with that, and what do you do instead?`,
+      brief: `After the page loads, a full-screen spinner (test id <code>spinner</code>) covers the page for a moment. Click
+        <strong>Save</strong> and check the toast with test id <code>toast</code> says <strong>Saved</strong>. Don't force
+        the click and don't sleep.`,
+      selenium: `
+// typical workarounds
+wait.until(ExpectedConditions.invisibilityOfElementLocated(By.cssSelector(".spinner")));
+((JavascriptExecutor) driver).executeScript("arguments[0].click();",
+    driver.findElement(By.id("save")));   // clicks "through" the overlay
+assertEquals(driver.findElement(By.id("toast")).getText(), "Saved");`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('overlay', async ({ page }) => {
+  await expect(page.getByTestId('spinner')).toBeHidden();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('toast')).toHaveText('Saved');
+});
+`,
+      checks: [
+        { label: 'Clicks <strong>Save</strong> normally', re: /getByRole\('button',\{name:'Save'[^}]*\}\)\.click\(\)/ },
+        { label: 'No <code>force: true</code>', re: /force:true/, absent: true },
+        { label: 'No fixed sleep or JavaScript click', re: /waitForTimeout|\.evaluate\(|dispatchEvent\(/, absent: true },
+        { label: 'Checks the toast with a retrying assertion', re: /expect\(page\.getByTestId\('toast'\)\)\.(toHaveText|toContainText)\('Saved'\)/ },
+      ],
+      hints: [
+        `<code>click()</code> already waits until the button would receive the click, so it waits for the overlay to go. An explicit <code>await expect(spinner).toBeHidden()</code> first just makes the intent obvious.`,
+        `<code>force: true</code> skips those checks: it clicks something a real user couldn't, which hides real bugs.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-download',
+      title: 'Download a file and check it',
+      topic: 'actions',
+      level: 'Interview',
+      question: `How do you test that "Export CSV" downloads the right file?`,
+      brief: `Clicking <strong>Export CSV</strong> downloads <code>orders.csv</code>. Wait for the download, check the
+        suggested file name, and save it into the test's output folder.`,
+      selenium: `
+// ChromeOptions: prefs "download.default_directory" = downloadDir
+driver.findElement(By.linkText("Export CSV")).click();
+File file = new File(downloadDir, "orders.csv");
+new WebDriverWait(driver, Duration.ofSeconds(10)).until(d -> file.exists());
+assertTrue(file.length() > 0);`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('download', async ({ page }) => {
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Export CSV' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('orders.csv');
+  await download.saveAs(test.info().outputPath('orders.csv'));
+});
+`,
+      checks: [
+        { label: "Starts waiting for <code>'download'</code> before the click", test: c => { const i = c.search(/waitForEvent\('download'\)/); const j = c.search(/Export CSV'[^)]*\)\.click\(\)/); return i !== -1 && j !== -1 && i < j; } },
+        { label: 'Awaits the download promise', re: /=await [\w$]+;|await Promise\.all/ },
+        { label: 'Checks the file name', re: /suggestedFilename\(\)\)\.toBe\('orders\.csv'\)/ },
+        { label: "Saves it with <code>saveAs()</code>", re: /await [\w$]+\.saveAs\(/ },
+        { label: 'No polling a downloads folder', re: /waitForTimeout|existsSync/, absent: true },
+      ],
+      hints: [
+        `Same pattern as popups: <code>const downloadPromise = page.waitForEvent('download')</code>, click, then <code>await downloadPromise</code>.`,
+        `<code>test.info().outputPath('orders.csv')</code> gives a per-test path under <code>test-results/</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-server-error',
+      title: 'Show a friendly message when the API fails',
+      topic: 'network-mocking',
+      level: 'Interview',
+      question: `How would you test the UI's error state when the backend returns a 500, without breaking the backend?`,
+      brief: `When <code>GET /api/orders</code> fails, the orders page should show an alert saying <strong>Something went
+        wrong</strong>. Make the API return a 500 for this test only, open <code>/orders</code>, and check the alert.`,
+      selenium: `
+// Chromium only, via DevTools
+try (NetworkInterceptor interceptor = new NetworkInterceptor(driver,
+        Route.matching(req -> req.getUri().contains("/api/orders"))
+            .to(() -> req -> new HttpResponse().setStatus(500)))) {
+    driver.get(baseUrl + "/orders");
+    assertEquals(driver.findElement(By.cssSelector("[role=alert]")).getText(),
+        "Something went wrong");
+}`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('server error', async ({ page }) => {
+  await page.route('**/api/orders', route => route.fulfill({ status: 500, body: 'Server error' }));
+  await page.goto('/orders');
+  await expect(page.getByRole('alert')).toHaveText('Something went wrong');
+});
+`,
+      checks: [
+        { label: "Routes <code>**/api/orders</code>", re: /page\.route\('[^']*api\/orders[^']*'/ },
+        { label: 'Fulfils with status <code>500</code>', re: /fulfill\(\{[^}]*status:500/ },
+        { label: 'Sets up the route before opening the page', test: c => { const i = c.search(/\.route\(/); const j = c.search(/\.goto\(/); return i !== -1 && j !== -1 && i < j; } },
+        { label: 'Checks the alert text', re: /expect\(page\.getByRole\('alert'\)\)\.(toHaveText|toContainText)\('Something went wrong'\)/ },
+      ],
+      hints: [
+        `<code>route.fulfill({ status: 500 })</code> answers the request without it ever reaching the server.`,
+        `Routes only affect this test's page, so other tests in parallel still hit the real API.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-request-payload',
+      title: 'Check what the page sends to the API',
+      topic: 'network',
+      level: 'Interview',
+      question: `The Save button should POST the profile as JSON. How do you assert the request body, not just the UI?`,
+      brief: `Clicking <strong>Save</strong> sends <code>POST /api/profile</code> with a JSON body. Wait for that request,
+        check it's a <code>POST</code>, and check its body contains <code>name: 'Ada'</code> and
+        <code>email: 'ada@example.com'</code>.`,
+      selenium: `
+// needs BrowserMob Proxy or DevTools (Chromium only) to see requests
+devTools.addListener(Network.requestWillBeSent(), e -> requests.add(e.getRequest()));
+driver.findElement(By.id("save")).click();
+// ...then search the list for /api/profile and parse its postData by hand`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('request payload', async ({ page }) => {
+  const requestPromise = page.waitForRequest('**/api/profile');
+  await page.getByRole('button', { name: 'Save' }).click();
+  const request = await requestPromise;
+  expect(request.method()).toBe('POST');
+  expect(request.postDataJSON()).toMatchObject({ name: 'Ada', email: 'ada@example.com' });
+});
+`,
+      checks: [
+        { label: 'Starts waiting for the request before the click', test: c => { const i = c.search(/waitForRequest\(/); const j = c.search(/Save'[^}]*\}\)\.click\(\)/); return i !== -1 && j !== -1 && i < j; } },
+        { label: 'Checks the method is <code>POST</code>', re: /method\(\)\)\.toBe\('POST'\)/ },
+        { label: "Reads the body with <code>postDataJSON()</code>", re: /postDataJSON\(\)/ },
+        { label: 'Checks <code>name</code> and <code>email</code>', test: c => /name:'Ada'/.test(c) && /email:'ada@example\.com'/.test(c) },
+      ],
+      hints: [
+        `<code>page.waitForRequest(url)</code> resolves with the request object; <code>request.postDataJSON()</code> parses its body.`,
+        `<code>toMatchObject()</code> ignores extra fields, so the test doesn't break when the form gains a field.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-api-then-ui',
+      title: 'Create data through the API, check it in the UI',
+      topic: 'api-testing',
+      level: 'Interview',
+      question: `Your UI test needs a product to exist first. How do you set that up quickly and reliably?`,
+      brief: `Create a product named <strong>Laptop</strong> with <code>POST /api/products</code> (the response contains
+        its <code>id</code>), then open <code>/products/&lt;id&gt;</code> and check the level-1 heading says
+        <strong>Laptop</strong>. Don't click through the admin UI to create it.`,
+      selenium: `
+// set-up through the admin UI: slow and fragile
+driver.get(baseUrl + "/admin/products/new");
+driver.findElement(By.id("name")).sendKeys("Laptop");
+driver.findElement(By.id("save")).click();
+String id = driver.getCurrentUrl().replaceAll(".*/", "");
+
+driver.get(baseUrl + "/products/" + id);
+assertEquals(driver.findElement(By.tagName("h1")).getText(), "Laptop");`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('api then ui', async ({ page, request }) => {
+  const response = await request.post('/api/products', { data: { name: 'Laptop' } });
+  const { id } = await response.json();
+
+  await page.goto('/products/' + id);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Laptop');
+});
+`,
+      checks: [
+        { label: 'Uses both <code>page</code> and <code>request</code> fixtures', re: /async\(\{(page,request|request,page)\}\)=>/ },
+        { label: "Creates the product with <code>request.post()</code>", test: c => /request\.post\('\/api\/products',\{data:\{/.test(c) && /name:'Laptop'/.test(c) },
+        { label: 'Opens the new product page by id', re: /page\.goto\('\/products\/(\$\{[\w$.]+\}|'\+[\w$.]+)/ },
+        { label: 'Checks the heading', re: /\)\)\.toHaveText\('Laptop'\)/ },
+        { label: 'No setup through the admin UI', re: /admin/, absent: true },
+      ],
+      hints: [
+        `The <code>request</code> fixture shares the config's <code>baseURL</code>, so relative URLs work for both.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-live-search',
+      title: 'Pick a result from a live search box',
+      topic: 'waits',
+      level: 'Interview',
+      question: `A search box shows suggestions as you type, and the list re-renders on every key. How do you select one reliably?`,
+      brief: `Type <code>lap</code> into the <strong>Search products</strong> box, choose the <strong>Laptop Pro</strong>
+        option from the suggestions, and check the box then holds <strong>Laptop Pro</strong>. The suggestions are
+        <code>role="option"</code> elements.`,
+      selenium: `
+WebElement box = driver.findElement(By.id("search"));
+box.sendKeys("lap");
+new WebDriverWait(driver, Duration.ofSeconds(5))
+    .until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".suggestions li")));
+for (WebElement option : driver.findElements(By.cssSelector(".suggestions li"))) {
+    if (option.getText().equals("Laptop Pro")) { option.click(); break; }   // may go stale mid-loop
+}
+assertEquals(box.getAttribute("value"), "Laptop Pro");`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('live search', async ({ page }) => {
+  const search = page.getByLabel('Search products');
+  await search.fill('lap');
+  await page.getByRole('option', { name: 'Laptop Pro' }).click();
+  await expect(search).toHaveValue('Laptop Pro');
+});
+`,
+      checks: [
+        { label: "Types into <strong>Search products</strong>", re: /getByLabel\('Search products'[^)]*\)(\.fill|;[^;]*\.fill)|\.fill\('lap'\)/ },
+        { label: 'Clicks the <strong>Laptop Pro</strong> option by role', re: /getByRole\('option',\{name:'Laptop Pro'[^}]*\}\)\.click\(\)/ },
+        { label: "Checks the value with <code>toHaveValue()</code>", re: /\.toHaveValue\('Laptop Pro'\)/ },
+        { label: 'No looping over options or sleeping', re: /\.all\(\)|for\(|forEach|waitForTimeout/, absent: true },
+      ],
+      hints: [
+        `A locator is looked up again on every use, so a list that re-renders can't leave you holding a stale element.`,
+        `<code>click()</code> waits for the option to appear; no separate wait needed.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-inactivity',
+      title: 'Test a five-minute inactivity logout',
+      topic: 'emulation',
+      level: 'Interview',
+      question: `The app signs users out after 5 minutes of inactivity. How do you test that without the test taking 5 minutes?`,
+      brief: `Take control of the page's clock before it loads, open <code>/dashboard</code>, jump five minutes ahead, and
+        check <strong>You have been signed out</strong> is visible.`,
+      selenium: `
+driver.get(baseUrl + "/dashboard");
+Thread.sleep(5 * 60 * 1000);   // the test really takes five minutes
+assertTrue(driver.findElement(By.xpath("//*[text()='You have been signed out']")).isDisplayed());`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('inactivity', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/dashboard');
+  await page.clock.fastForward('05:00');
+  await expect(page.getByText('You have been signed out')).toBeVisible();
+});
+`,
+      checks: [
+        { label: "Installs the fake clock before the page loads", test: c => { const i = c.search(/clock\.install\(/); const j = c.search(/\.goto\(/); return i !== -1 && j !== -1 && i < j; } },
+        { label: 'Jumps five minutes ahead', re: /clock\.(fastForward|runFor)\(('05:00'|'5:00'|300_?000|5\*60\*1_?000)\)/ },
+        { label: 'Checks the signed-out message', re: /getByText\('You have been signed out'[^)]*\)\)\.toBeVisible\(\)/ },
+        { label: 'No real waiting', re: /waitForTimeout/, absent: true },
+      ],
+      hints: [
+        `<code>page.clock.install()</code> must come before <code>goto()</code> so the page's timers use the fake clock.`,
+        `<code>fastForward('05:00')</code> jumps the clock, firing due timers once, as if the user walked away.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-token-to-browser',
+      title: 'Log in through the API, then use the browser',
+      topic: 'auth-reuse',
+      level: 'Interview',
+      question: `The UI login is slow. How do you get a token from the API and start the browser already authenticated?`,
+      brief: `<code>POST /api/login</code> with <code>{ username: 'ada', password: 'secret' }</code> returns
+        <code>{ token }</code>. The app reads the token from <code>localStorage</code> key <code>token</code> on load. Put it
+        there before the page's first load, open <code>/dashboard</code>, and check the <strong>Dashboard</strong> heading.`,
+      selenium: `
+String token = given().contentType(ContentType.JSON)
+    .body(Map.of("username", "ada", "password", "secret"))
+    .post("/api/login").then().statusCode(200).extract().path("token");
+
+driver.get(baseUrl);   // load once so localStorage exists for this origin
+((JavascriptExecutor) driver).executeScript("localStorage.setItem('token', arguments[0]);", token);
+driver.get(baseUrl + "/dashboard");   // and load again`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('token to browser', async ({ page, request }) => {
+  const response = await request.post('/api/login', {
+    data: { username: 'ada', password: 'secret' },
+  });
+  const { token } = await response.json();
+
+  await page.addInitScript(value => {
+    localStorage.setItem('token', value);
+  }, token);
+  await page.goto('/dashboard');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+});
+`,
+      checks: [
+        { label: "Logs in with <code>request.post('/api/login')</code>", test: c => /request\.post\('\/api\/login',\{data:\{/.test(c) && /username:'ada'/.test(c) },
+        { label: 'Passes the token into an init script as an argument', re: /addInitScript\([^]*localStorage\.setItem\('token',[\w$]+\)[^]*,[\w$.]+\)/ },
+        { label: 'Sets it before the page loads, and loads once', test: c => { const i = c.search(/addInitScript\(/); const j = c.search(/\.goto\(/); return i !== -1 && j !== -1 && i < j && (c.match(/\.goto\(/g) || []).length === 1; } },
+        { label: 'Checks the dashboard', re: /expect\([^;]*Dashboard[^;]*\)\.toBeVisible\(\)/ },
+      ],
+      hints: [
+        `The init script runs in the browser, so it can't see your <code>token</code> variable: pass it as the second argument.`,
+        `If the app reads a header instead, <code>await page.setExtraHTTPHeaders({ Authorization: 'Bearer ' + token })</code> does the job.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-worker-account',
+      title: 'One test account per worker',
+      topic: 'fixtures',
+      level: 'Interview',
+      question: `Tests pass alone but fail in parallel because they share one test account. How do you give each worker its own?`,
+      brief: `Write a <strong>worker-scoped</strong> <code>account</code> fixture: build a username from the worker's index,
+        create the user with <code>POST https://shop.example.com/api/users</code> using an API context from the
+        <code>playwright</code> fixture, hand <code>{ username }</code> to the tests, and delete the user when the worker
+        finishes. Worker fixtures can't use test fixtures such as <code>page</code> or <code>request</code>.`,
+      selenium: `
+// TestNG: one account per thread
+private static final ThreadLocal<String> account = new ThreadLocal<>();
+
+@BeforeClass
+public void createAccount() {
+    String username = "user" + Thread.currentThread().getId();
+    given().body(Map.of("username", username)).post("/api/users");
+    account.set(username);
+}`,
+      starter: `import { test as base, expect } from '@playwright/test';
+
+type Account = { username: string };
+
+// A worker-scoped account fixture: base.extend<{}, { account: Account }>({ ... })
+`,
+      solution: `import { test as base, expect } from '@playwright/test';
+
+type Account = { username: string };
+
+const test = base.extend<{}, { account: Account }>({
+  account: [async ({ playwright }, use, workerInfo) => {
+    const username = \`user\${workerInfo.workerIndex}\`;
+    const api = await playwright.request.newContext({ baseURL: 'https://shop.example.com' });
+    await api.post('/api/users', { data: { username } });
+    await use({ username });
+    await api.delete('/api/users/' + username);
+    await api.dispose();
+  }, { scope: 'worker' }],
+});
+
+test('uses the worker account', async ({ page, account }) => {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill(account.username);
+});
+`,
+      checks: [
+        { label: 'Declares the fixture as a worker fixture (second type argument)', re: /base\.extend<\{\},\{account:Account;?\}>\(/ },
+        { label: "Marks it <code>{ scope: 'worker' }</code>", re: /\{scope:'worker'\}\]/ },
+        { label: 'Builds the username from the worker index', re: /workerInfo\.(workerIndex|parallelIndex)|\.(workerIndex|parallelIndex)\b/ },
+        { label: "Creates an API context from the <code>playwright</code> fixture", re: /playwright\.request\.newContext\(/ },
+        { label: 'Creates the user, then deletes it after <code>use()</code>', test: c => { const p = c.search(/\.post\('\/api\/users'/); const u = c.search(/await use\(/); const d = c.search(/\.delete\('\/api\/users\//); return p !== -1 && u !== -1 && d !== -1 && p < u && u < d; } },
+        { label: "Doesn't use test fixtures (<code>page</code>, <code>request</code>) inside it", test: c => { const m = c.match(/account:\[async\(\{([^}]*)\}/); return !!m && !/\b(page|request|context)\b/.test(m[1]); } },
+      ],
+      hints: [
+        `Worker fixtures are the second type argument: <code>base.extend&lt;{}, { account: Account }&gt;</code>, and the fixture is an array: <code>[async (…) =&gt; { … }, { scope: 'worker' }]</code>.`,
+        `The third parameter is <code>workerInfo</code>; <code>workerInfo.workerIndex</code> is unique per worker process.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'iv-test-lock',
+      title: 'Two tests share a global setting',
+      topic: 'parallel',
+      level: 'Interview',
+      question: `Two tests in different files change the same store-wide setting and break each other in parallel. How do you stop them colliding without making the whole suite serial?`,
+      brief: `Both tests below change the store currency. Give them a shared lock named <code>store-settings</code>, so they
+        never run at the same time while every other test still runs in parallel. (Test locks are newer: Playwright 1.63
+        and later.)`,
+      selenium: `
+// TestNG: run the whole class on one thread, and keep it out of the parallel suite
+@Test(singleThreaded = true)
+public class StoreSettingsTest {
+    @Test public void switchesToEuro() { ... }
+    @Test public void switchesToPound() { ... }
+}`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('switches the store to euro', async ({ page }) => {
+  // ...
+});
+
+test('switches the store to pound', async ({ page }) => {
+  // ...
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('switches the store to euro', { lock: 'store-settings' }, async ({ page }) => {
+  // ...
+});
+
+test('switches the store to pound', { lock: 'store-settings' }, async ({ page }) => {
+  // ...
+});
+`,
+      checks: [
+        { label: "Both tests declare <code>lock: 'store-settings'</code>", test: c => (c.match(/lock:('store-settings'|\[[^\]]*'store-settings'[^\]]*\])/g) || []).length >= 2 || /test\.describe\([^,]*,\{[^}]*lock:'store-settings'/.test(c) },
+        { label: "Doesn't make tests serial", re: /mode:'serial'|workers:1\b/, absent: true },
+        { label: "Doesn't use the <code>-exclusive-</code> lock (it would pause everything)", re: /-exclusive-/, absent: true },
+      ],
+      hints: [
+        `The lock goes in the details object: <code>test('title', { lock: 'store-settings' }, async ({ page }) =&gt; …)</code>, or once on a <code>test.describe</code>.`,
+        `Tests that share a lock name never overlap, even across files; tests without it keep running in parallel.`,
+      ],
+    },
   ];
 
   window.EXERCISES.forEach(ex => {
     ex.selenium = ex.selenium.replace(/^\n/, '');
-    if (!ex.starter) ex.starter = testStarter(ex.id.replace(/-/g, ' '));
+    if (!ex.starter) ex.starter = testStarter(ex.id.replace(/^iv-/, '').replace(/-/g, ' '));
   });
 })();

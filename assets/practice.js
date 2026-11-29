@@ -478,11 +478,12 @@
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
   const pad = n => String(n).padStart(2, '0');
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const LEVELS = ['Warm-up', 'Core', 'Stretch'];
+  const LEVELS = ['Warm-up', 'Core', 'Stretch', 'Interview'];
   const LEVEL_NOTES = {
     'Warm-up': 'One idea each: navigation, hooks, user-facing locators.',
     'Core': 'The everyday translations: waits, assertions, lists, forms, frames, dialogs and tabs.',
     'Stretch': 'Things that look different in Playwright: network mocking and page objects.',
+    'Interview': 'Scenario questions that recur in Playwright interviews, answered in code.',
   };
   const fileOf = ex => ex.file || (/export class/.test(ex.starter) ? 'login-page.ts' : `${ex.id}.spec.ts`);
 
@@ -558,6 +559,7 @@
       <div class="page practice-page">
         <div class="eyebrow"><a href="#/practice">Practice</a><span class="count">${pad(i + 1)} / ${pad(EXERCISES.length)}</span><span class="level level-${ex.level.toLowerCase().replace(/\W/g, '')}">${ex.level}</span></div>
         <h1>${esc(ex.title)}</h1>
+        ${ex.question ? `<blockquote class="ex-question"><span>Interview question</span>${esc(ex.question)}</blockquote>` : ''}
         <p class="lead">${ex.brief}</p>
 
         <div class="ex-grid">
