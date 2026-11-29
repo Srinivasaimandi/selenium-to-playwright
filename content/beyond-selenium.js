@@ -78,7 +78,9 @@ await page.route('**/api/**', route =>
           type: 'pw',
           title: 'Playwright-only: replay from a HAR file',
           body: `Record real traffic once with <code>await page.routeFromHAR('hars/api.har', { url: '**/api/**', update: true })</code>,
-            then drop <code>update: true</code> to replay those responses in every run — a full offline backend for UI tests.`,
+            then drop <code>update: true</code> to replay those responses in every run — a full offline backend for UI tests.
+            <a href="#/network/har">Network Beyond Mocking</a> covers recording and replaying in detail, along with HTTP auth,
+            proxies and WebSockets.`,
         },
       },
       {

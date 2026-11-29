@@ -676,6 +676,102 @@ test('aria region', async ({ page }) => {
 
     /* ------------------------------------------------------------------ */
     {
+      id: 'evaluate-args',
+      title: 'Pass several values into the page',
+      topic: 'events-js',
+      level: 'Core',
+      brief: `<code>page.evaluate()</code> takes a single argument. Pass both the prices and the multiplier in one object
+        (or array), compute the total inside the page, and assert it's 120. No <code>arguments[]</code>.`,
+      selenium: `
+JavascriptExecutor js = (JavascriptExecutor) driver;
+Long total = (Long) js.executeScript(
+    "return arguments[0].reduce((sum, p) => sum + p, 0) * arguments[1];",
+    List.of(10, 20, 30), 2);
+assertEquals(total, 120L);`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('evaluate args', async ({ page }) => {
+  const total = await page.evaluate(
+    ({ prices, factor }) => prices.reduce((sum, p) => sum + p, 0) * factor,
+    { prices: [10, 20, 30], factor: 2 },
+  );
+  expect(total).toBe(120);
+});
+`,
+      checks: [
+        { label: 'Calls <code>page.evaluate()</code> with a function that destructures one argument', re: /page\.evaluate\(\((\{|\[)/ },
+        { label: 'Passes the prices <code>[10, 20, 30]</code> in', re: /\[10,20,30\]/ },
+        { label: 'Passes the multiplier <code>2</code> in the same argument', re: /(factor|multiplier|times|by|m):2\b|\[\[10,20,30\],2\]/ },
+        { label: 'Asserts the total is <code>120</code>', re: /expect\([\w$]+\)\.toBe\(120\)/ },
+        { label: 'No <code>arguments[…]</code>', re: /arguments\[/, absent: true },
+      ],
+      hints: [
+        `<code>page.evaluate(({ a, b }) =&gt; …, { a: 1, b: 2 })</code>: one object in, destructured in the parameter list.`,
+        `Passing two separate values after the function is a type error: evaluate accepts only one.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'two-users',
+      title: 'Two users in one test',
+      topic: 'multi-user',
+      level: 'Core',
+      brief: `An agent replies to a customer, and the customer should see the reply. Saved logins exist at
+        <code>playwright/.auth/agent.json</code> and <code>playwright/.auth/ada.json</code>. The reply box is labelled
+        <strong>Reply</strong>, the button reads <strong>Send</strong>, and the customer's inbox has the test id
+        <code>inbox</code>. Use two contexts from the <code>browser</code> fixture, not two browsers.`,
+      selenium: `
+WebDriver agent = DriverFactory.loggedInAs("agent");
+WebDriver customer = DriverFactory.loggedInAs("ada");
+try {
+  agent.get(baseUrl + "/support/42");
+  agent.findElement(By.id("reply")).sendKeys("On its way!");
+  agent.findElement(By.id("send")).click();
+
+  customer.get(baseUrl + "/messages");
+  new WebDriverWait(customer, Duration.ofSeconds(10)).until(
+      ExpectedConditions.textToBePresentInElementLocated(By.id("inbox"), "On its way!"));
+} finally {
+  agent.quit();
+  customer.quit();
+}`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('two users', async ({ browser }) => {
+  const agentContext = await browser.newContext({ storageState: 'playwright/.auth/agent.json' });
+  const customerContext = await browser.newContext({ storageState: 'playwright/.auth/ada.json' });
+  const agentPage = await agentContext.newPage();
+  const customerPage = await customerContext.newPage();
+
+  await agentPage.goto('/support/42');
+  await agentPage.getByLabel('Reply').fill('On its way!');
+  await agentPage.getByRole('button', { name: 'Send' }).click();
+
+  await customerPage.goto('/messages');
+  await expect(customerPage.getByTestId('inbox')).toContainText('On its way!');
+
+  await agentContext.close();
+  await customerContext.close();
+});
+`,
+      checks: [
+        { label: 'Uses the <code>browser</code> fixture', re: /async\(\{[^}]*\bbrowser\b[^}]*\}\)=>/ },
+        { label: 'One context per user, each from its saved login', test: c => /newContext\(\{[^)]*storageState:'[^']*agent\.json'/.test(c) && /newContext\(\{[^)]*storageState:'[^']*ada\.json'/.test(c) },
+        { label: 'A page in each context', test: c => (c.match(/\.newPage\(\)/g) || []).length >= 2 },
+        { label: 'The agent sends <strong>On its way!</strong>', test: c => /getByLabel\('Reply'\)\.fill\('On its way!'\)/.test(c) && /getByRole\('button',\{name:'Send'[^}]*\}\)\.click\(\)/.test(c) },
+        { label: "The customer's inbox shows it (retrying assertion)", re: /expect\([\w$]+\.getByTestId\('inbox'\)\)\.(toContainText|toHaveText)\('On its way!'\)/ },
+        { label: 'Both contexts are closed', test: c => (c.match(/Context\.close\(\)|context\.close\(\)|\.close\(\)/g) || []).length >= 2 },
+        { label: 'No extra browsers launched', re: /chromium\.launch|firefox\.launch|webkit\.launch/, absent: true },
+      ],
+      hints: [
+        `<code>await browser.newContext({ storageState: '…' })</code>, then <code>await context.newPage()</code>.`,
+        `Contexts you create inherit <code>baseURL</code> from the config, so relative URLs still work.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
       id: 'mock-api',
       title: 'Mock an API response',
       topic: 'network-mocking',
@@ -710,6 +806,52 @@ test('mock api', async ({ page }) => {
       hints: [
         `<code>route.fulfill({ json: [] })</code> sets the body and the <code>Content-Type</code> header for you.`,
         `Glob patterns like <code>'**/api/orders'</code> match any host.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'websocket-mock',
+      title: 'Answer for a WebSocket server',
+      topic: 'network',
+      level: 'Stretch',
+      brief: `The live prices page opens <code>wss://live.example.com/prices</code> and sends <code>subscribe:ACME</code>.
+        Instead of a stub server, answer from the test: reply <code>ACME:42.50</code>, then check that the element with test
+        id <code>price</code> shows <strong>42.50</strong>.`,
+      selenium: `
+// Selenium can't stand in for a WebSocket server,
+// so the suite starts a stub server the team maintains:
+StubSocketServer stub = new StubSocketServer(8090);
+stub.reply("subscribe:ACME", "ACME:42.50");
+stub.start();
+
+driver.get(baseUrl + "/live?socket=ws://localhost:8090");
+new WebDriverWait(driver, Duration.ofSeconds(10)).until(
+    ExpectedConditions.textToBe(By.cssSelector("[data-testid=price]"), "42.50"));
+stub.stop();`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('websocket mock', async ({ page }) => {
+  await page.routeWebSocket('wss://live.example.com/prices', ws => {
+    ws.onMessage(message => {
+      if (message === 'subscribe:ACME') ws.send('ACME:42.50');
+    });
+  });
+  await page.goto('/live');
+  await expect(page.getByTestId('price')).toHaveText('42.50');
+});
+`,
+      checks: [
+        { label: 'Routes the prices socket with <code>page.routeWebSocket()</code>', re: /routeWebSocket\(('[^']*prices[^']*'|\/[^,]*prices[^,]*\/)/ },
+        { label: 'Listens with <code>ws.onMessage()</code>', re: /\.onMessage\(/ },
+        { label: "Replies <code>'ACME:42.50'</code> to <code>'subscribe:ACME'</code>", test: c => /'subscribe:ACME'/.test(c) && /\.send\('ACME:42\.50'\)/.test(c) },
+        { label: 'Sets up the route before opening the page', test: c => { const i = c.search(/routeWebSocket\(/); const j = c.search(/\.goto\(/); return i !== -1 && j !== -1 && i < j; } },
+        { label: 'Checks the price with a retrying assertion', re: /expect\(page\.getByTestId\('price'\)\)\.(toHaveText|toContainText)\('42\.50'\)/ },
+        { label: "Doesn't connect to the real server", re: /connectToServer\(/, absent: true },
+      ],
+      hints: [
+        `The handler gets a route object: <code>ws.onMessage(message =&gt; …)</code> and <code>ws.send('…')</code>.`,
+        `<code>routeWebSocket</code> returns a promise, so await it before <code>goto</code>.`,
       ],
     },
 
