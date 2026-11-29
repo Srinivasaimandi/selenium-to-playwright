@@ -140,7 +140,7 @@
     isEditable count allTextContents allInnerTexts all boundingBox screenshot evaluate evaluateAll evaluateHandle
     title content setContent setViewportSize bringToFront close newPage newContext addCookies clearCookies cookies
     storageState addInitScript exposeFunction route unroute fulfill abort fallback accept dismiss
-    analyze routeWebSocket routeFromHAR
+    analyze routeWebSocket routeFromHAR step attach addLocatorHandler
     `.trim().split(/\s+/));
   const MATCHER = /^(toHave[A-Z]\w*|toContainText|toBe(Visible|Hidden|Checked|Enabled|Disabled|Editable|Empty|Focused|Attached|InViewport|OK)|toPass|toMatchAriaSnapshot)$/;
   const OK_KEYWORDS = new Set(['await', 'return', 'yield', 'void']);
@@ -563,7 +563,7 @@
         <div class="ex-grid">
           <div class="ex-left">
             <div class="code-panel">
-              <div class="pane-head sel"><span class="tool"><i class="dot dot-sel"></i>Selenium <small>${ex.seleniumLang === 'xml' ? 'XML' : 'Java'}</small></span><span class="file">translate this</span></div>
+              <div class="pane-head sel"><span class="tool"><i class="dot dot-sel"></i>Selenium <small>${({ xml: 'XML', shell: 'Shell' })[ex.seleniumLang] || 'Java'}</small></span><span class="file">translate this</span></div>
               <pre class="cell sel"><code>${hl(ex.selenium, ex.seleniumLang || 'java')}</code></pre>
             </div>
 

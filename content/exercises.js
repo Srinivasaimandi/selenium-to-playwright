@@ -6,7 +6,7 @@
  *   brief     HTML: what the page under test looks like, so the user can pick good locators
  *   starter   code the editor starts with (defaults to an empty test named after the exercise)
  *   file      file name shown above the editor (defaults to <id>.spec.ts)
- *   seleniumLang  highlighting for the Selenium snippet (defaults to java; e.g. 'xml' for testng.xml)
+ *   seleniumLang  highlighting for the Selenium snippet (defaults to java; 'xml' for testng.xml, 'shell' for scripts)
  *
  * Check:  { label, re }            passes when the regex matches the normalized code
  *         { label, re, absent }    passes when it does NOT match
@@ -140,6 +140,124 @@ test('login form', async ({ page }) => {
       hints: [
         `<code>sendKeys</code> becomes <code>fill</code>, which clears the field first.`,
         `<code>page.getByRole('button', { name: 'Sign in' })</code> matches the accessible name, which is the button text.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'shadow-dom',
+      title: 'Into a shadow root without getShadowRoot()',
+      topic: 'shadow-dom',
+      level: 'Warm-up',
+      brief: `<code>&lt;user-card&gt;</code> renders its content inside an open shadow root. Check the name shows
+        <strong>Ada Lovelace</strong> and click the <strong>Follow</strong> button. Playwright locators go through open
+        shadow roots on their own.`,
+      selenium: `
+WebElement host = driver.findElement(By.cssSelector("user-card"));
+SearchContext root = host.getShadowRoot();
+assertEquals(root.findElement(By.cssSelector(".name")).getText(), "Ada Lovelace");
+root.findElement(By.cssSelector("button.follow")).click();`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('shadow dom', async ({ page }) => {
+  const card = page.locator('user-card');
+  await expect(card.locator('.name')).toHaveText('Ada Lovelace');
+  await card.getByRole('button', { name: 'Follow' }).click();
+});
+`,
+      checks: [
+        { label: 'Checks the name with a retrying <code>toHaveText()</code>', re: /\)\.toHaveText\('Ada Lovelace'\)/ },
+        { label: 'Clicks <strong>Follow</strong> found by role', re: /getByRole\('button',\{name:'Follow'[^}]*\}\)\.click\(\)/ },
+        { label: 'No shadow-root plumbing', re: /shadowRoot|getShadowRoot|\.evaluate\(/, absent: true },
+      ],
+      hints: [
+        `<code>page.locator('user-card .name')</code> and <code>page.locator('user-card').locator('.name')</code> both reach inside the shadow root.`,
+        `Only XPath stops at shadow roots; CSS and role locators go through them.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'tags',
+      title: 'TestNG groups become tags',
+      topic: 'organizing-tests',
+      level: 'Warm-up',
+      brief: `Recreate these two tests inside a <code>checkout</code> group tagged <code>@checkout</code>. Tag the card test
+        <code>@smoke</code>, and mark the gift-card test as a known bug that shouldn't run yet.`,
+      selenium: `
+@Test(groups = {"smoke", "checkout"})
+public void paysWithCard() { ... }
+
+@Test(groups = {"checkout"}, enabled = false, description = "Known bug SHOP-77")
+public void appliesGiftCard() { ... }`,
+      starter: `import { test, expect } from '@playwright/test';
+
+// A tagged describe block with the two tests.
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test.describe('checkout', { tag: '@checkout' }, () => {
+  test('pays with card', { tag: '@smoke' }, async ({ page }) => {
+    // ...
+  });
+
+  test.fixme('applies a gift card', async ({ page }) => {
+    // known bug SHOP-77
+  });
+});
+`,
+      checks: [
+        { label: "A <code>checkout</code> group tagged <code>@checkout</code>", re: /test\.describe\('checkout',\{tag:('@checkout'|\[[^\]]*'@checkout'[^\]]*\])\}/ },
+        { label: "<code>pays with card</code> tagged <code>@smoke</code>", re: /test\('pays with card',\{tag:('@smoke'|\[[^\]]*'@smoke'[^\]]*\])\}/ },
+        { label: 'The gift-card test is marked <code>fixme</code> (or <code>skip</code>)', re: /test\.(fixme|skip)\('applies a gift card'/ },
+        { label: 'No <code>test.only</code> left behind', re: /\.only\(/, absent: true },
+      ],
+      hints: [
+        `Tags go in an options object before the test body: <code>test('title', { tag: '@smoke' }, async ({ page }) =&gt; { … })</code>.`,
+        `<code>test.fixme()</code> doesn't run the test and shows it as "fixme" in the report, the closest match to <code>enabled = false</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'serial-group',
+      title: 'Tests that must run in order',
+      topic: 'parallel',
+      level: 'Warm-up',
+      brief: `These two tests depend on each other. Put them in an <code>order lifecycle</code> group that runs serially, so
+        they run in order in one worker and the second is skipped if the first fails. (Independent tests are better; use
+        this when you can't avoid it.)`,
+      selenium: `
+@Test(priority = 1)
+public void createsOrder() { ... }
+
+@Test(priority = 2, dependsOnMethods = "createsOrder")
+public void cancelsOrder() { ... }`,
+      starter: `import { test, expect } from '@playwright/test';
+
+// A serial describe block with both tests.
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test.describe('order lifecycle', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('creates an order', async ({ page }) => {
+    // ...
+  });
+
+  test('cancels the order', async ({ page }) => {
+    // ...
+  });
+});
+`,
+      checks: [
+        { label: "An <code>order lifecycle</code> group", re: /test\.describe\('order lifecycle',/ },
+        { label: "Configured with <code>mode: 'serial'</code>", re: /test\.describe\.configure\(\{mode:'serial'\}\)/ },
+        { label: 'Creates before it cancels', test: c => { const i = c.search(/test\('creates[^']*'/); const j = c.search(/test\('cancels[^']*'/); return i !== -1 && j !== -1 && i < j; } },
+      ],
+      hints: [
+        `<code>test.describe.configure({ mode: 'serial' })</code> goes inside the describe block it applies to.`,
       ],
     },
 
@@ -821,6 +939,564 @@ try {
 
     /* ------------------------------------------------------------------ */
     {
+      id: 'foreach-async',
+      title: 'Loop over elements without the forEach trap',
+      topic: 'async-await',
+      level: 'Core',
+      brief: `Tick every checkbox in the to-do list, then check that three items have the <code>done</code> class. The
+        tempting <code>forEach(async …)</code> starts every click and moves on without waiting for any of them.`,
+      selenium: `
+List<WebElement> boxes = driver.findElements(By.cssSelector(".todo input[type=checkbox]"));
+for (WebElement box : boxes) {
+    if (!box.isSelected()) box.click();
+}
+assertEquals(driver.findElements(By.cssSelector(".todo.done")).size(), 3);`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('foreach async', async ({ page }) => {
+  for (const box of await page.getByRole('checkbox').all()) {
+    await box.check();
+  }
+  await expect(page.locator('.todo.done')).toHaveCount(3);
+});
+`,
+      checks: [
+        { label: 'Loops with <code>for … of</code> over the matched elements', test: c => /for\(const[^)]*\bof /.test(c) && /\.all\(\)/.test(c) },
+        { label: 'Awaits each <code>check()</code>', re: /await [\w$]+\.(check|click)\(\)/ },
+        { label: 'No <code>forEach</code> with an async callback', re: /forEach\(async/, absent: true },
+        { label: 'No <code>isChecked()</code> guard: <code>check()</code> is idempotent', re: /isChecked\(\)/, absent: true },
+        { label: 'Asserts three done items with <code>toHaveCount(3)</code>', re: /expect\(page\.locator\('\.todo\.done'\)\)\.toHaveCount\(3\)/ },
+      ],
+      hints: [
+        `<code>await locator.all()</code> gives you an array of locators to loop over with <code>for (const box of …)</code>.`,
+        `Inside <code>forEach</code>, <code>await</code> only pauses the callback, not the test.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'optional-popup',
+      title: 'A cookie banner that may or may not appear',
+      topic: 'element-state',
+      level: 'Core',
+      brief: `A cookie banner (<code>#cookie-banner</code>) sometimes appears, and not always right away. Register a handler
+        that clicks its <strong>Accept</strong> button whenever it shows up, then open <code>/cart</code> and click
+        <strong>Checkout</strong>.`,
+      selenium: `
+driver.get(baseUrl + "/cart");
+List<WebElement> banners = driver.findElements(By.id("cookie-banner"));
+if (!banners.isEmpty() && banners.get(0).isDisplayed()) {
+    banners.get(0).findElement(By.xpath(".//button[text()='Accept']")).click();
+}
+driver.findElement(By.id("checkout")).click();`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('optional popup', async ({ page }) => {
+  await page.addLocatorHandler(page.locator('#cookie-banner'), async banner => {
+    await banner.getByRole('button', { name: 'Accept' }).click();
+  });
+  await page.goto('/cart');
+  await page.getByRole('button', { name: 'Checkout' }).click();
+});
+`,
+      checks: [
+        { label: "Registers <code>addLocatorHandler()</code> for <code>#cookie-banner</code>", re: /addLocatorHandler\(page\.locator\('#cookie-banner'\)/ },
+        { label: 'The handler clicks <strong>Accept</strong>', re: /getByRole\('button',\{name:'Accept'[^}]*\}\)\.click\(\)/ },
+        { label: 'The handler is registered before the page opens', test: c => { const i = c.search(/addLocatorHandler\(/); const j = c.search(/\.goto\(/); return i !== -1 && j !== -1 && i < j; } },
+        { label: 'Clicks <strong>Checkout</strong>', re: /getByRole\('button',\{name:'Checkout'[^}]*\}\)\.click\(\)/ },
+        { label: 'No one-off <code>isVisible()</code> or <code>count()</code> check', re: /\.(isVisible|count)\(\)/, absent: true },
+      ],
+      hints: [
+        `<code>page.addLocatorHandler(locator, async banner =&gt; { … })</code> runs whenever that locator becomes visible before an action.`,
+        `A one-off <code>isVisible()</code> check misses a banner that appears a second later.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'cookies-storage',
+      title: 'Cookies and localStorage before the first load',
+      topic: 'cookies-storage',
+      level: 'Core',
+      brief: `Open the dashboard already signed in (cookie <code>session=abc123</code> for
+        <code>https://shop.example.com</code>) and with onboarding done (<code>localStorage</code> key
+        <code>onboarding-done</code> set to <code>'true'</code>), loading the page only once. Then check the
+        <strong>Dashboard</strong> heading is visible.`,
+      selenium: `
+driver.get(baseUrl);   // must be on the site before adding a cookie
+driver.manage().addCookie(new Cookie("session", "abc123"));
+((JavascriptExecutor) driver).executeScript(
+    "localStorage.setItem('onboarding-done', 'true');");
+driver.navigate().to(baseUrl + "/dashboard");   // load again so the app sees both`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('cookies storage', async ({ page }) => {
+  await page.context().addCookies([
+    { name: 'session', value: 'abc123', url: 'https://shop.example.com' },
+  ]);
+  await page.addInitScript(() => {
+    localStorage.setItem('onboarding-done', 'true');
+  });
+  await page.goto('https://shop.example.com/dashboard');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+});
+`,
+      checks: [
+        { label: "Adds the <code>session</code> cookie with <code>addCookies()</code>", test: c => /addCookies\(\[\{/.test(c) && /name:'session'/.test(c) && /value:'abc123'/.test(c) },
+        { label: 'Gives the cookie a <code>url</code> (or <code>domain</code> and <code>path</code>)', re: /url:'https:\/\/shop\.example\.com\/?'|domain:'\.?shop\.example\.com'/ },
+        { label: "Sets <code>onboarding-done</code> in an init script", re: /addInitScript\(\(\)=>\{?localStorage\.setItem\('onboarding-done','true'\)/ },
+        { label: 'Both are set before the page opens', test: c => { const g = c.search(/\.goto\(/); const a = c.search(/addCookies\(/); const b = c.search(/addInitScript\(/); return g !== -1 && a !== -1 && b !== -1 && a < g && b < g; } },
+        { label: 'Loads the page once (no reload)', test: c => !/\.reload\(\)/.test(c) && (c.match(/\.goto\(/g) || []).length === 1 },
+        { label: 'Checks the <strong>Dashboard</strong> heading', re: /expect\([^;]*Dashboard[^;]*\)\.toBeVisible\(\)/ },
+      ],
+      hints: [
+        `Cookies belong to the browser context: <code>page.context().addCookies([{ name, value, url }])</code>, no navigation needed.`,
+        `<code>page.addInitScript()</code> runs before the page's own scripts on every load.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'emulation',
+      title: 'A German user in Berlin, in dark mode',
+      topic: 'emulation',
+      level: 'Core',
+      brief: `Every test in this file should run with a German locale, the Berlin time zone, a location in Berlin
+        (latitude <code>52.52</code>, longitude <code>13.405</code>) with the permission granted, and dark mode. Then open
+        <code>/stores</code> and check <strong>Nächste Filiale</strong> is visible.`,
+      selenium: `
+ChromeOptions options = new ChromeOptions();
+options.addArguments("--lang=de-DE");
+WebDriver driver = new ChromeDriver(options);
+DevTools devTools = ((HasDevTools) driver).getDevTools();
+devTools.createSession();
+// time zone, geolocation and dark mode each need their own DevTools command,
+// and the location permission needs a Chrome preference
+
+driver.get(baseUrl + "/stores");
+assertTrue(driver.findElement(By.xpath("//*[text()='Nächste Filiale']")).isDisplayed());`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test.use({
+  locale: 'de-DE',
+  timezoneId: 'Europe/Berlin',
+  geolocation: { latitude: 52.52, longitude: 13.405 },
+  permissions: ['geolocation'],
+  colorScheme: 'dark',
+});
+
+test('emulation', async ({ page }) => {
+  await page.goto('/stores');
+  await expect(page.getByText('Nächste Filiale')).toBeVisible();
+});
+`,
+      checks: [
+        { label: "Sets the options for the file with <code>test.use()</code>", re: /test\.use\(\{/ },
+        { label: "<code>locale: 'de-DE'</code> and <code>timezoneId: 'Europe/Berlin'</code>", test: c => /locale:'de-DE'/.test(c) && /timezoneId:'Europe\/Berlin'/.test(c) },
+        { label: 'A Berlin <code>geolocation</code> with the permission granted', test: c => /latitude:52\.52/.test(c) && /longitude:13\.405/.test(c) && /permissions:\[[^\]]*'geolocation'/.test(c) },
+        { label: 'Dark mode', re: /colorScheme:'dark'/ },
+        { label: 'Checks <strong>Nächste Filiale</strong> is visible', re: /getByText\('Nächste Filiale'[^)]*\)\)\.toBeVisible\(\)/ },
+        { label: 'No DevTools sessions', re: /newCDPSession/, absent: true },
+      ],
+      hints: [
+        `All of these are context options, so one <code>test.use({ … })</code> at the top of the file covers every test in it.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'config-file',
+      title: 'testng.xml and config.properties in one file',
+      topic: 'config',
+      level: 'Core',
+      file: 'playwright.config.ts',
+      seleniumLang: 'xml',
+      brief: `Translate the suite settings: tests live in <code>./tests</code>, run fully in parallel with 4 workers, write an
+        HTML report, and every browser context gets the QA base URL and the <code>en-GB</code> locale. Runner settings go
+        at the top level; browser settings go in <code>use</code>.`,
+      selenium: `
+<suite name="Regression" parallel="methods" thread-count="4">
+  <listeners>
+    <listener class-name="org.uncommons.reportng.HTMLReporter"/>
+  </listeners>
+  <test name="All">
+    <packages><package name="tests.*"/></packages>
+  </test>
+</suite>
+
+<!-- config.properties -->
+<!-- baseUrl=https://qa.shop.example.com -->
+<!-- locale=en-GB -->`,
+      starter: `import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  // Runner options here; browser options inside use.
+});
+`,
+      solution: `import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './tests',
+  fullyParallel: true,
+  workers: 4,
+  reporter: 'html',
+  use: {
+    baseURL: 'https://qa.shop.example.com',
+    locale: 'en-GB',
+  },
+});
+`,
+      checks: [
+        { label: "<code>testDir</code> points at the tests folder", re: /testDir:'(\.\/)?tests\/?'/ },
+        { label: 'Fully parallel with 4 workers', test: c => /fullyParallel:true/.test(c) && /workers:4\b/.test(c) },
+        { label: 'An HTML report', re: /reporter:('html'|\[\['html'|\[[^\]]*\['html')/ },
+        { label: "<code>baseURL</code> inside <code>use</code>", re: /use:\{[^}]*baseURL:'https:\/\/qa\.shop\.example\.com\/?'/ },
+        { label: "<code>locale: 'en-GB'</code> inside <code>use</code>", re: /use:\{[^}]*locale:'en-GB'/ },
+      ],
+      hints: [
+        `<code>parallel="methods"</code> is <code>fullyParallel: true</code>; <code>thread-count</code> is <code>workers</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'fixture',
+      title: 'A page object as a fixture',
+      topic: 'fixtures',
+      level: 'Core',
+      brief: `The <code>LoginPage</code> class is already written. Replace the base class with a fixture: extend
+        <code>test</code> with a <code>loginPage</code> fixture that builds the page object, then write the test so it asks
+        for <code>loginPage</code> and checks the form is visible.`,
+      selenium: `
+public class BaseTest {
+    protected LoginPage loginPage;
+
+    @BeforeMethod
+    public void createPages() {
+        loginPage = new LoginPage(driver);
+    }
+}
+
+public class LoginTest extends BaseTest {
+    @Test
+    public void showsTheForm() {
+        loginPage.open();
+        assertTrue(loginPage.isFormVisible());
+    }
+}`,
+      starter: `import { test as base, expect, type Page, type Locator } from '@playwright/test';
+
+class LoginPage {
+  readonly form: Locator;
+
+  constructor(readonly page: Page) {
+    this.form = page.getByRole('form', { name: 'Sign in' });
+  }
+
+  async open() {
+    await this.page.goto('/login');
+  }
+}
+
+// 1. Extend base with a loginPage fixture.
+// 2. Write the test using it.
+`,
+      solution: `import { test as base, expect, type Page, type Locator } from '@playwright/test';
+
+class LoginPage {
+  readonly form: Locator;
+
+  constructor(readonly page: Page) {
+    this.form = page.getByRole('form', { name: 'Sign in' });
+  }
+
+  async open() {
+    await this.page.goto('/login');
+  }
+}
+
+const test = base.extend<{ loginPage: LoginPage }>({
+  loginPage: async ({ page }, use) => {
+    await use(new LoginPage(page));
+  },
+});
+
+test('shows the form', async ({ loginPage }) => {
+  await loginPage.open();
+  await expect(loginPage.form).toBeVisible();
+});
+`,
+      checks: [
+        { label: "Extends <code>base</code> with a typed <code>loginPage</code> fixture", re: /base\.extend<\{loginPage:LoginPage;?\}>\(/ },
+        { label: 'The fixture hands <code>new LoginPage(page)</code> to <code>use()</code>', re: /loginPage:async\(\{page\},use\)=>\{?await use\(new LoginPage\(page\)\)/ },
+        { label: 'The test asks for <code>loginPage</code>', re: /test\('[^']+',async\(\{[^}]*\bloginPage\b[^}]*\}\)=>/ },
+        { label: 'Opens the page and checks the form', test: c => /await loginPage\.open\(\)/.test(c) && /expect\(loginPage\.form\)\.toBeVisible\(\)/.test(c) },
+        { label: 'No <code>beforeEach</code> building page objects', re: /beforeEach/, absent: true },
+      ],
+      hints: [
+        `<code>base.extend&lt;{ loginPage: LoginPage }&gt;({ loginPage: async ({ page }, use) =&gt; { await use(new LoginPage(page)); } })</code>`,
+        `Declare the new <code>test</code> with <code>const test = …</code>; it replaces the imported one in this file.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'data-driven',
+      title: '@DataProvider becomes a loop',
+      topic: 'data-driven',
+      level: 'Core',
+      brief: `Recreate the data provider as an array of objects and generate one test per row, each with its own title.
+        The form has labels <strong>Username</strong> and <strong>Password</strong>, a <strong>Sign in</strong> button, and
+        the greeting has test id <code>greeting</code>.`,
+      selenium: `
+@DataProvider(name = "logins")
+public Object[][] logins() {
+    return new Object[][] {
+        {"tom", "secret", "Welcome, tom"},
+        {"ann", "hunter2", "Welcome, ann"},
+        {"lee", "pa55word", "Welcome, lee"},
+    };
+}
+
+@Test(dataProvider = "logins")
+public void logsIn(String user, String pass, String greeting) {
+    driver.get(baseUrl + "/login");
+    driver.findElement(By.id("user")).sendKeys(user);
+    driver.findElement(By.id("pass")).sendKeys(pass);
+    driver.findElement(By.id("sign-in")).click();
+    assertEquals(driver.findElement(By.id("greeting")).getText(), greeting);
+}`,
+      starter: `import { test, expect } from '@playwright/test';
+
+// The data rows, then one test per row.
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+const logins = [
+  { user: 'tom', pass: 'secret', greeting: 'Welcome, tom' },
+  { user: 'ann', pass: 'hunter2', greeting: 'Welcome, ann' },
+  { user: 'lee', pass: 'pa55word', greeting: 'Welcome, lee' },
+];
+
+for (const { user, pass, greeting } of logins) {
+  test(\`logs in as \${user}\`, async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('Username').fill(user);
+    await page.getByLabel('Password').fill(pass);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByTestId('greeting')).toHaveText(greeting);
+  });
+}
+`,
+      checks: [
+        { label: 'All three rows of data', test: c => ['tom', 'ann', 'lee', 'Welcome, tom', 'Welcome, ann', 'Welcome, lee'].every(v => c.includes(`'${v}'`)) },
+        { label: 'A <code>for … of</code> loop that declares a test per row', re: /for\(const[^)]*\bof [\w$.]+\)\{?test\(/ },
+        { label: "Each test title includes the row's data", re: /test\('[^']*\$\{[^}]+\}[^']*',|test\((?:'[^']*'|[\w$.]+)(?:\+(?:'[^']*'|[\w$.]+))+,/ },
+        { label: "Fills both fields from the row's values", test: c => (c.match(/\.fill\([\w$.]+\)/g) || []).length >= 2 },
+        { label: "Checks the greeting from the row", re: /expect\(page\.getByTestId\('greeting'\)\)\.toHaveText\([\w$.]+\)/ },
+      ],
+      hints: [
+        `Wrap <code>test(…)</code> in the loop, not the loop in one test: each row becomes its own test in the report.`,
+        `Titles must be unique: <code>test(\`logs in as \${user}\`, …)</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'seed-setup',
+      title: '@BeforeSuite becomes a setup test',
+      topic: 'global-setup',
+      level: 'Core',
+      file: 'seed.setup.ts',
+      brief: `Write the file a setup project runs before everything else: a setup test that seeds the database with
+        <code>POST /api/test-data/seed</code> through the <code>request</code> fixture, and fails if the call doesn't
+        succeed. No browser is needed.`,
+      selenium: `
+public class SuiteHooks {
+    @BeforeSuite
+    public void seedDatabase() {
+        given().post(baseApi + "/api/test-data/seed")
+            .then().statusCode(200);
+    }
+}`,
+      starter: `// A setup test: import test under the name "setup".
+
+`,
+      solution: `import { test as setup, expect } from '@playwright/test';
+
+setup('seed database', async ({ request }) => {
+  const response = await request.post('/api/test-data/seed');
+  await expect(response).toBeOK();
+});
+`,
+      checks: [
+        { label: "Imports <code>test as setup</code>", re: /import\{[^}]*\btest as setup\b[^}]*\}from'@playwright\/test'/ },
+        { label: 'A <code>setup(…)</code> test using the <code>request</code> fixture', re: /setup\('[^']+',async\(\{request\}\)=>/ },
+        { label: 'Posts to <code>/api/test-data/seed</code>', re: /request\.post\('\/api\/test-data\/seed'/ },
+        { label: 'Fails unless the call succeeds', re: /toBeOK\(\)|\.ok\(\)\)\.toBeTruthy\(\)|status\(\)\)\.toBe\(20[01]\)/ },
+        { label: 'No browser: no <code>page</code> fixture', re: /\{[^}]*\bpage\b[^}]*\}\)=>/, absent: true },
+      ],
+      hints: [
+        `<code>import { test as setup, expect } from '@playwright/test';</code> is the convention for setup files.`,
+        `<code>await expect(response).toBeOK()</code> passes for any 2xx status.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'api-test',
+      title: 'REST Assured becomes the request fixture',
+      topic: 'api-testing',
+      level: 'Core',
+      brief: `Create a product through the API, check the response, then fetch it by id and check its price. Use the
+        <code>request</code> fixture: no browser is needed.`,
+      selenium: `
+int id = given()
+        .contentType(ContentType.JSON)
+        .body(Map.of("name", "Laptop", "price", 999))
+    .when()
+        .post("/api/products")
+    .then()
+        .statusCode(201)
+        .body("name", equalTo("Laptop"))
+        .extract().path("id");
+
+given().get("/api/products/" + id)
+    .then().statusCode(200).body("price", equalTo(999));`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('api test', async ({ request }) => {
+  const created = await request.post('/api/products', {
+    data: { name: 'Laptop', price: 999 },
+  });
+  expect(created.status()).toBe(201);
+  const product = await created.json();
+  expect(product).toMatchObject({ name: 'Laptop' });
+
+  const fetched = await request.get('/api/products/' + product.id);
+  await expect(fetched).toBeOK();
+  expect(await fetched.json()).toMatchObject({ price: 999 });
+});
+`,
+      checks: [
+        { label: 'Uses the <code>request</code> fixture, not a page', test: c => /async\(\{request\}\)=>/.test(c) },
+        { label: 'Posts the product as JSON with <code>data</code>', test: c => /request\.post\('\/api\/products',\{data:\{/.test(c) && /name:'Laptop'/.test(c) && /price:999/.test(c) },
+        { label: 'Expects status <code>201</code>', re: /status\(\)\)\.toBe\(201\)/ },
+        { label: "Checks the created product's name", re: /toMatchObject\(\{[^}]*name:'Laptop'|\)\.toBe\('Laptop'\)/ },
+        { label: 'Fetches it by id', re: /request\.get\('\/api\/products\/(\$\{[\w$.]+\}|'\+[\w$.]+)/ },
+        { label: 'Checks the price is <code>999</code>', re: /toMatchObject\(\{[^}]*price:999|\)\.toBe\(999\)/ },
+      ],
+      hints: [
+        `<code>request.post(url, { data })</code> sends <code>data</code> as JSON; <code>await response.json()</code> parses the body.`,
+        `<code>toMatchObject()</code> checks only the fields you list, like REST Assured's <code>body("name", …)</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'auth-setup',
+      title: 'Log in once, save the session',
+      topic: 'auth-reuse',
+      level: 'Core',
+      file: 'auth.setup.ts',
+      brief: `Instead of logging in before every test class, write a setup test that logs in once and saves the session to
+        <code>playwright/.auth/user.json</code>. Labels: <strong>Username</strong>, <strong>Password</strong>; button:
+        <strong>Sign in</strong>; credentials come from the <code>APP_USER</code> and <code>APP_PASSWORD</code> environment
+        variables; after login the app goes to <code>/dashboard</code>.`,
+      selenium: `
+// runs before every test class
+driver.get(baseUrl + "/login");
+driver.findElement(By.id("username")).sendKeys(System.getenv("APP_USER"));
+driver.findElement(By.id("password")).sendKeys(System.getenv("APP_PASSWORD"));
+driver.findElement(By.id("sign-in")).click();
+new WebDriverWait(driver, Duration.ofSeconds(10))
+    .until(ExpectedConditions.urlContains("/dashboard"));`,
+      starter: `// A setup test that logs in once and saves the session.
+
+`,
+      solution: `import { test as setup } from '@playwright/test';
+
+const authFile = 'playwright/.auth/user.json';
+
+setup('authenticate', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill(process.env.APP_USER!);
+  await page.getByLabel('Password').fill(process.env.APP_PASSWORD!);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('**/dashboard');
+  await page.context().storageState({ path: authFile });
+});
+`,
+      checks: [
+        { label: "Imports <code>test as setup</code>", re: /import\{[^}]*\btest as setup\b[^}]*\}from'@playwright\/test'/ },
+        { label: 'Fills the credentials from the environment', test: c => /\.fill\(process\.env\.APP_USER!?\)/.test(c) && /\.fill\(process\.env\.APP_PASSWORD!?\)/.test(c) },
+        { label: 'Clicks <strong>Sign in</strong>', re: /getByRole\('button',\{name:'Sign in'[^}]*\}\)\.click\(\)/ },
+        { label: 'Waits for the dashboard before saving', re: /waitForURL\('[^']*dashboard[^']*'\)|toHaveURL\(/ },
+        { label: "Saves the session to <code>playwright/.auth/user.json</code>", test: c => /storageState\(\{path:/.test(c) && c.includes("'playwright/.auth/user.json'") },
+      ],
+      hints: [
+        `<code>await page.context().storageState({ path })</code> writes cookies and local storage to a file.`,
+        `Save only after the login has finished, or you'll store a half-logged-in session.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'steps-attach',
+      title: 'Allure steps and attachments, built in',
+      topic: 'reporting',
+      level: 'Core',
+      brief: `Write the <code>checkout</code> test with an <code>issue</code> annotation for <code>SHOP-123</code>, two
+        steps (<strong>Add Laptop to cart</strong> clicks <strong>Add to cart</strong>; <strong>Place order</strong> clicks
+        <strong>Place order</strong>), and attach <code>orderJson</code> as <code>order.json</code> with content type
+        <code>application/json</code>.`,
+      selenium: `
+@Test(description = "Checkout")
+@Issue("SHOP-123")                 // Allure
+public void checkout() {
+    addToCart("Laptop");           // @Step("Add {name} to cart")
+    placeOrder();                  // @Step("Place order")
+    Allure.addAttachment("order.json", "application/json", orderJson);
+}`,
+      starter: `import { test, expect } from '@playwright/test';
+
+const orderJson = JSON.stringify({ id: 'ORD-1', items: ['Laptop'] });
+
+// Write the checkout test here.
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+const orderJson = JSON.stringify({ id: 'ORD-1', items: ['Laptop'] });
+
+test('checkout', {
+  annotation: { type: 'issue', description: 'SHOP-123' },
+}, async ({ page }) => {
+  await test.step('Add Laptop to cart', async () => {
+    await page.getByRole('button', { name: 'Add to cart' }).click();
+  });
+  await test.step('Place order', async () => {
+    await page.getByRole('button', { name: 'Place order' }).click();
+  });
+  await test.info().attach('order.json', {
+    body: orderJson,
+    contentType: 'application/json',
+  });
+});
+`,
+      checks: [
+        { label: "An <code>issue</code> annotation for <code>SHOP-123</code>", test: c => /annotation:\{?\[?\{?[^}]*type:'issue'/.test(c) && /description:'SHOP-123'/.test(c) },
+        { label: "A step <strong>Add Laptop to cart</strong> that clicks <strong>Add to cart</strong>", re: /test\.step\('Add Laptop to cart',async\(\)=>\{await page\.getByRole\('button',\{name:'Add to cart'[^}]*\}\)\.click\(\)/ },
+        { label: "A step <strong>Place order</strong> that clicks <strong>Place order</strong>", re: /test\.step\('Place order',async\(\)=>\{await page\.getByRole\('button',\{name:'Place order'[^}]*\}\)\.click\(\)/ },
+        { label: "Attaches <code>order.json</code> as JSON", test: c => /\.attach\('order\.json',\{/.test(c) && /body:orderJson/.test(c) && /contentType:'application\/json'/.test(c) },
+      ],
+      hints: [
+        `Options go before the body: <code>test('title', { annotation: { type, description } }, async ({ page }) =&gt; …)</code>.`,
+        `<code>test.info()</code> returns the running test's info object, which has <code>attach()</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
       id: 'mock-api',
       title: 'Mock an API response',
       topic: 'network-mocking',
@@ -1041,6 +1717,240 @@ export default defineConfig({
       hints: [
         `Projects run in parallel unless one lists another in <code>dependencies</code>.`,
         `<code>testMatch</code> takes a glob such as <code>'**/*.setup.ts'</code> or a regular expression.`,
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'web-server-multi',
+      title: 'Start two servers, unless the site is deployed',
+      topic: 'web-server',
+      level: 'Stretch',
+      file: 'playwright.config.ts',
+      seleniumLang: 'shell',
+      brief: `Before the tests, start the API (<code>npm run start:api</code>, ready at
+        <code>http://localhost:3333/health</code>) and the web app (<code>npm run start:web</code>, at
+        <code>http://localhost:3000</code>), named <code>API</code> and <code>Web</code>, reusing running servers locally but
+        never on CI. When the <code>BASE_URL</code> environment variable is set, start nothing and test that URL instead.`,
+      selenium: `
+# CI script that runs before mvn verify
+if [ -z "$BASE_URL" ]; then
+  docker compose up -d api web
+  ./wait-for-it.sh localhost:3333 -- ./wait-for-it.sh localhost:3000
+  BASE_URL=http://localhost:3000
+fi
+mvn verify -DbaseUrl="$BASE_URL"`,
+      starter: `import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  // webServer and use.baseURL go here.
+});
+`,
+      solution: `import { defineConfig } from '@playwright/test';
+
+const baseURL = process.env.BASE_URL;
+
+export default defineConfig({
+  webServer: baseURL ? undefined : [
+    {
+      name: 'API',
+      command: 'npm run start:api',
+      url: 'http://localhost:3333/health',
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      name: 'Web',
+      command: 'npm run start:web',
+      url: 'http://localhost:3000',
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
+  use: {
+    baseURL: baseURL ?? 'http://localhost:3000',
+  },
+});
+`,
+      checks: [
+        { label: '<code>webServer</code> starts both commands', test: c => /webServer:/.test(c) && /command:'npm run start:api'/.test(c) && /command:'npm run start:web'/.test(c) },
+        { label: 'Waits on the right URLs', test: c => /url:'http:\/\/localhost:3333\/health'/.test(c) && /url:'http:\/\/localhost:3000\/?'/.test(c) },
+        { label: "Names them <code>API</code> and <code>Web</code>", test: c => /name:'API'/.test(c) && /name:'Web'/.test(c) },
+        { label: 'Reuses running servers locally, never on CI', test: c => (c.match(/reuseExistingServer:!process\.env\.CI/g) || []).length >= 2 },
+        { label: "Starts nothing when <code>BASE_URL</code> is set", test: c => /process\.env\.BASE_URL/.test(c) && /webServer:[^,]*(\?undefined:|\?\[\]:|undefined)|\.\.\.\([^)]*BASE_URL/.test(c) },
+        { label: "Falls back to <code>http://localhost:3000</code> for <code>baseURL</code>", re: /baseURL:[\w$.]+\?\?'http:\/\/localhost:3000\/?'/ },
+      ],
+      hints: [
+        `<code>webServer</code> accepts an array, and <code>undefined</code> means "start nothing".`,
+        `Read <code>process.env.BASE_URL</code> once at the top of the config and use it in both places.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'unique-user',
+      title: 'A fresh user per test, cleaned up afterwards',
+      topic: 'test-data',
+      level: 'Stretch',
+      brief: `Write a <code>user</code> fixture that creates a user with a unique email through
+        <code>POST /api/users</code> (body: <code>email</code> and <code>name: 'Test User'</code>), hands it to the test, and
+        deletes it afterwards with <code>DELETE /api/users/:id</code>. Then a test that opens <code>/users/&lt;id&gt;</code>
+        and checks the heading shows the email.`,
+      selenium: `
+@BeforeMethod
+public void createUser() {
+    email = "user_" + System.currentTimeMillis() + "@example.com";
+    userId = given().contentType(ContentType.JSON)
+        .body(Map.of("email", email, "name", "Test User"))
+        .post("/api/users").then().statusCode(201)
+        .extract().path("id");
+}
+
+@AfterMethod(alwaysRun = true)
+public void deleteUser() {
+    given().delete("/api/users/" + userId).then().statusCode(204);
+}`,
+      starter: `import { test as base, expect } from '@playwright/test';
+
+type User = { id: string; email: string };
+
+// 1. A user fixture: create, use, delete.
+// 2. A test that uses it.
+`,
+      solution: `import { test as base, expect } from '@playwright/test';
+
+type User = { id: string; email: string };
+
+const test = base.extend<{ user: User }>({
+  user: async ({ request }, use) => {
+    const email = \`user_\${Date.now()}@example.com\`;
+    const response = await request.post('/api/users', {
+      data: { email, name: 'Test User' },
+    });
+    const user: User = await response.json();
+    await use(user);
+    await request.delete('/api/users/' + user.id);
+  },
+});
+
+test('shows the new user', async ({ page, user }) => {
+  await page.goto('/users/' + user.id);
+  await expect(page.getByRole('heading')).toHaveText(user.email);
+});
+`,
+      checks: [
+        { label: "Extends <code>base</code> with a typed <code>user</code> fixture", re: /base\.extend<\{user:User;?\}>\(/ },
+        { label: 'The fixture uses the <code>request</code> fixture', re: /user:async\(\{request\},use\)=>/ },
+        { label: 'The email is unique per run', re: /Date\.now\(\)|randomUUID\(\)|parallelIndex|workerIndex|testId/ },
+        { label: "Creates the user with <code>POST /api/users</code>", test: c => /request\.post\('\/api\/users',\{data:\{/.test(c) && /name:'Test User'/.test(c) },
+        { label: 'Deletes it after <code>use()</code>', test: c => { const u = c.search(/await use\(/); const d = c.search(/request\.delete\('\/api\/users\//); return u !== -1 && d !== -1 && u < d; } },
+        { label: 'The test asks for <code>user</code> and checks the heading', test: c => /async\(\{[^}]*\buser\b[^}]*\}\)=>/.test(c) && /toHaveText\(user\.email\)/.test(c) },
+      ],
+      hints: [
+        `Everything before <code>await use(user)</code> is setup; everything after it is teardown, and runs even if the test fails.`,
+        `<code>Date.now()</code> in a template literal is enough for a unique email.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'custom-matcher',
+      title: 'A helper assertion becomes a custom matcher',
+      topic: 'custom-assertions',
+      level: 'Stretch',
+      brief: `The element with test id <code>stock</code> shows text like <strong>12 in stock</strong>. Turn the helper into
+        a <code>toHaveStock(locator, expected)</code> matcher with <code>expect.extend()</code>: read the number, retry
+        with <code>expect.poll()</code> like a built-in matcher, and return <code>pass</code>, <code>name</code> and
+        <code>message</code>. Then use it on <code>/products/42</code> to expect 12.`,
+      selenium: `
+public static void assertStock(WebElement el, int expected) {
+    int actual = Integer.parseInt(el.getText().replace(" in stock", ""));
+    Assert.assertEquals(actual, expected, "stock");
+}
+
+driver.get(baseUrl + "/products/42");
+assertStock(driver.findElement(By.id("stock")), 12);`,
+      starter: `import { test, expect as baseExpect, type Locator } from '@playwright/test';
+
+// const expect = baseExpect.extend({ ... });
+
+`,
+      solution: `import { test, expect as baseExpect, type Locator } from '@playwright/test';
+
+const expect = baseExpect.extend({
+  async toHaveStock(locator: Locator, expected: number) {
+    let actual: number | undefined;
+    let pass = true;
+    try {
+      await baseExpect.poll(async () => {
+        actual = parseInt(await locator.innerText(), 10);
+        return actual;
+      }).toBe(expected);
+    } catch {
+      pass = false;
+    }
+    return {
+      pass,
+      name: 'toHaveStock',
+      message: () => 'expected stock ' + expected + ', got ' + actual,
+    };
+  },
+});
+
+test('custom matcher', async ({ page }) => {
+  await page.goto('/products/42');
+  await expect(page.getByTestId('stock')).toHaveStock(12);
+});
+`,
+      checks: [
+        { label: 'Builds <code>expect</code> with <code>baseExpect.extend()</code>', re: /const expect=baseExpect\.extend\(\{/ },
+        { label: "An async <code>toHaveStock(locator: Locator, expected: number)</code>", re: /async toHaveStock\([\w$]+:Locator,[\w$]+:number/ },
+        { label: 'Retries with <code>expect.poll()</code>', re: /baseExpect\.poll\(/ },
+        { label: "Returns <code>pass</code>, <code>name</code> and <code>message</code>", test: c => /return\{[^}]*\bpass\b/.test(c) && /name:'toHaveStock'/.test(c) && /message:\(\)=>/.test(c) },
+        { label: "Uses it: <code>expect(page.getByTestId('stock')).toHaveStock(12)</code>", re: /await expect\(page\.getByTestId\('stock'\)\)\.toHaveStock\(12\)/ },
+      ],
+      hints: [
+        `Inside the matcher, use <code>baseExpect</code> (the original); the extended one is what your tests import.`,
+        `Catch the failure from <code>poll()</code> and turn it into <code>pass = false</code> so your own message is shown.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'fake-share',
+      title: 'Fake navigator.share and check the call',
+      topic: 'browser-apis',
+      level: 'Stretch',
+      brief: `On <code>/orders/42</code>, the <strong>Share</strong> button calls <code>navigator.share({ title, url })</code>.
+        Before the page loads, replace <code>navigator.share</code> with a fake that reports the URL back to the test, click
+        <strong>Share</strong>, and check the page shared <code>https://shop.example.com/orders/42</code>.`,
+      selenium: `
+// Selenium can't replace navigator.share before the page's own scripts run,
+// and the page has no way to report back to the test.
+// Teams usually skip this check or test it by hand.`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('fake share', async ({ page }) => {
+  const shared: string[] = [];
+  await page.exposeFunction('recordShare', (url: string) => shared.push(url));
+  await page.addInitScript(() => {
+    navigator.share = async (data?: ShareData) => {
+      await (window as any).recordShare(data?.url);
+    };
+  });
+  await page.goto('/orders/42');
+  await page.getByRole('button', { name: 'Share' }).click();
+  await expect.poll(() => shared).toEqual(['https://shop.example.com/orders/42']);
+});
+`,
+      checks: [
+        { label: 'Exposes a function the page can call', re: /exposeFunction\('[\w$]+',/ },
+        { label: "Replaces <code>navigator.share</code> in an init script", test: c => /addInitScript\(/.test(c) && /navigator\.share=|defineProperty\([^)]*'share'/.test(c) },
+        { label: 'The fake calls the exposed function', test: c => { const m = c.match(/exposeFunction\('([\w$]+)'/); return !!m && new RegExp(m[1] + '\\(').test(c.slice(c.indexOf('addInitScript'))); } },
+        { label: 'Both are set up before the page opens', test: c => { const g = c.search(/\.goto\(/); const e = c.search(/exposeFunction\(/); const a = c.search(/addInitScript\(/); return g !== -1 && e !== -1 && a !== -1 && e < g && a < g; } },
+        { label: 'Clicks <strong>Share</strong>', re: /getByRole\('button',\{name:'Share'[^}]*\}\)\.click\(\)/ },
+        { label: 'Checks the shared URL, retrying', re: /expect\.poll\([^;]*\)\.(toEqual\(\['https:\/\/shop\.example\.com\/orders\/42'\]\)|toContain\('https:\/\/shop\.example\.com\/orders\/42'\))/ },
+      ],
+      hints: [
+        `<code>page.exposeFunction(name, fn)</code> adds <code>window[name]</code> in every page, calling back into the test.`,
+        `The fake runs asynchronously, so check the list with <code>expect.poll(() =&gt; shared)</code>.`,
       ],
     },
   ];
