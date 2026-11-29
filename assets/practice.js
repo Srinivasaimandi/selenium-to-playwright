@@ -27,6 +27,7 @@
     'file:///node_modules/playwright-core/index.d.ts': `export * from './types/types';`,
     'file:///node_modules/playwright/test.d.ts': `export * from './types/test';\nexport { default } from './types/test';`,
     'file:///node_modules/@playwright/test/index.d.ts': `export * from 'playwright/test';\nexport { default } from 'playwright/test';`,
+    'file:///node_modules/playwright/index.d.ts': `export * from 'playwright-core';`,   // the library, for script exercises
     // the one Node global that config files commonly use (there are no @types/node here)
     'file:///globals.d.ts': `declare var process: { env: Record<string, string | undefined> };`,
   };

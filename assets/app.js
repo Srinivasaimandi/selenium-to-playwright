@@ -32,6 +32,7 @@
     'Visual & Accessibility': 'Screenshot tests, axe scans and ARIA snapshots.',
     'Advanced Browser Control': 'Several users, network control, events and page scripts, faked browser APIs.',
     'Running at Scale': 'Parallelism, reports and CI pipelines.',
+    'Strategy & Ecosystem': 'Habits to drop, Java or TypeScript, Selenium Grid, scripts, and AI agents.',
     'Reference': 'Keep these open while you migrate.',
   };
 

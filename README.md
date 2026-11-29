@@ -32,6 +32,7 @@ content/configuration.js     The Config File, Projects, Timeouts, Starting Your 
 content/visual-a11y.js       Visual Comparisons, Accessibility Testing, ARIA Snapshots
 content/advanced.js          Multiple Users, Network Beyond Mocking, Events & Page Scripts, Faking Browser APIs
 content/running-at-scale.js  Parallel Execution, Reporting, CI/CD
+content/strategy.js          Selenium Habits to Drop, Java or TypeScript?, Selenium Grid, Library mode, AI Agents & MCP
 content/migration.js         Migration Checklist (ticks are saved in localStorage)
 content/exercises.js         Practice exercises: Selenium snippet, starter, model answer, checks
 assets/practice.js           Practice pages: Monaco editor, Playwright types, grading
