@@ -26,7 +26,8 @@ content/topics.js     topic list: Getting Started, Core Concepts, Cheat Sheet
 content/core-concepts-more.js  Async/Await, Shadow DOM, Element State, Web Tables, Cookies, Emulation
 content/test-design.js       Page Object Model, Fixtures, Data-driven Tests
 content/test-design-more.js  Tags & Annotations, Global Setup, Test Data, Custom Assertions
-content/beyond-selenium.js   Network Mocking, API Testing, Authentication Reuse, Debugging
+content/beyond-selenium.js   Network Mocking, API Testing, Authentication Reuse, Debugging (listed under Tooling)
+content/tooling.js           VS Code, Codegen, UI Mode, Trace Viewer, Command Line
 content/running-at-scale.js  Parallel Execution, Reporting, CI/CD
 content/migration.js         Migration Checklist (ticks are saved in localStorage)
 content/exercises.js         Practice exercises: Selenium snippet, starter, model answer, checks
@@ -54,7 +55,7 @@ Everything is data in the `content/` files. A topic looks like:
       title: 'CSS, XPath, id and friends',
       body: '<p>Optional prose</p>',
       compare: {
-        sel: { file: 'LoginTest.java' },          // lang defaults to java
+        sel: { file: 'LoginTest.java' },          // lang defaults to java; label/sub override the pane title
         pw:  { file: 'login.spec.ts' },           // lang defaults to ts
         segs: [
           ['driver.findElement(By.id("email"))', "page.locator('#email')"],

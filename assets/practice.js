@@ -23,6 +23,8 @@
     'file:///node_modules/playwright-core/index.d.ts': `export * from './types/types';`,
     'file:///node_modules/playwright/test.d.ts': `export * from './types/test';\nexport { default } from './types/test';`,
     'file:///node_modules/@playwright/test/index.d.ts': `export * from 'playwright/test';\nexport { default } from 'playwright/test';`,
+    // the one Node global that config files commonly use (there are no @types/node here)
+    'file:///globals.d.ts': `declare var process: { env: Record<string, string | undefined> };`,
   };
 
   /* ================================================================== */
@@ -471,7 +473,7 @@
     'Core': 'The everyday translations: waits, assertions, lists, forms, frames, dialogs and tabs.',
     'Stretch': 'Things that look different in Playwright: network mocking and page objects.',
   };
-  const fileOf = ex => /export class/.test(ex.starter) ? 'login-page.ts' : `${ex.id}.spec.ts`;
+  const fileOf = ex => ex.file || (/export class/.test(ex.starter) ? 'login-page.ts' : `${ex.id}.spec.ts`);
 
   let current = null;   // { editor, timer }
 

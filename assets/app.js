@@ -27,6 +27,7 @@
     'Core Concepts': 'The daily vocabulary: locators, actions, waits, assertions.',
     'Test Design': 'Structure a suite that stays readable as it grows.',
     'Beyond Selenium': 'Things Playwright does that WebDriver cannot.',
+    'Tooling': 'Editor, recorder, UI mode, traces, debugger and the command line.',
     'Running at Scale': 'Parallelism, reports and CI pipelines.',
     'Reference': 'Keep these open while you migrate.',
   };
@@ -131,12 +132,16 @@
     return `<pre class="cell ${side}"><code>${hl(c, lang)}</code></pre>`;
   }
 
-  function paneHead(side, file) {
-    const [name, lang] = side === 'sel' ? ['Selenium', 'Java'] : ['Playwright', 'TypeScript'];
+  // opts.label / opts.sub override the pane title, e.g. { label: 'Playwright', sub: 'Java' } for a Java-API example
+  function paneHead(side, opts) {
+    const [defName, defLang] = side === 'sel' ? ['Selenium', 'Java'] : ['Playwright', 'TypeScript'];
+    const name = opts.label || defName;
+    const lang = opts.sub || defLang;
+    const file = opts.file;
     return `<div class="pane-head ${side}">
       <span class="tool"><i class="dot dot-${side}"></i>${name} <small>${lang}</small></span>
       ${file ? `<span class="file">${file}</span>` : ''}
-      <button class="copy" data-side="${side}" title="Copy all ${name} code">${ICON_COPY}<span>Copy</span></button>
+      ${opts.lang === 'text' ? '' : `<button class="copy" data-side="${side}" title="Copy all ${name} code">${ICON_COPY}<span>Copy</span></button>`}
     </div>`;
   }
 
@@ -150,8 +155,8 @@
     return `
       <div class="compare" data-copy="${id}">
         <div class="compare-head">
-          ${paneHead('sel', sel.file)}
-          ${paneHead('pw', pw.file)}
+          ${paneHead('sel', sel)}
+          ${paneHead('pw', pw)}
         </div>
         ${cmp.segs.map(([s, p, placeholder]) =>
           `<div class="seg">${cell(s, sel.lang, 'sel', placeholder)}${cell(p, pw.lang, 'pw', placeholder)}</div>`
