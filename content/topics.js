@@ -856,7 +856,8 @@ export default defineConfig({
         callout: {
           type: 'tip',
           body: `Defaults: 30 s per test and 5 s per assertion. Actions and navigations have no separate limit unless you set one,
-            so the test timeout bounds them. Override per call: <code>await expect(loc).toBeVisible({ timeout: 15_000 })</code>.`,
+            so the test timeout bounds them. Override per call: <code>await expect(loc).toBeVisible({ timeout: 15_000 })</code>.
+            The <a href="#/timeouts">Timeouts</a> page covers every timeout in detail.`,
         },
       },
     ],
@@ -1060,6 +1061,11 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
   window.TOPIC_GROUPS.debugging,           // content/beyond-selenium.js
   window.TOPIC_GROUPS.tooling.cli,
 
+  window.TOPIC_GROUPS.configuration.config,     // content/configuration.js
+  window.TOPIC_GROUPS.configuration.projects,
+  window.TOPIC_GROUPS.configuration.timeouts,
+  window.TOPIC_GROUPS.configuration.webServer,
+
   ...window.TOPIC_GROUPS.testDesign,       // content/test-design.js
   ...window.TOPIC_GROUPS.beyondSelenium,   // content/beyond-selenium.js
   ...window.TOPIC_GROUPS.runningAtScale,   // content/running-at-scale.js
@@ -1163,6 +1169,14 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
           ['Repeat a test', '@Test(invocationCount = 20)', 'npx playwright test --repeat-each=20'],
           ['Watch and re-run on save', '// no equivalent', 'npx playwright test --ui'],
           ['Open a failure trace', '// screenshots and logs from a listener', 'npx playwright show-trace trace.zip'],
+          'Configuration',
+          ['Base URL', 'config.getProperty("baseUrl")', "use: { baseURL: 'https://qa.example.com' }"],
+          ['Override for one file', '// different ChromeOptions in one class', 'test.use({ viewport: { width: 375, height: 667 } });'],
+          ['Run setup first', '@BeforeSuite', "dependencies: ['setup']"],
+          ['Slow test', '@Test(timeOut = 90000)', 'test.slow();'],
+          ['Longer wait for one check', 'new WebDriverWait(driver, Duration.ofSeconds(20))', 'await expect(el).toBeVisible({ timeout: 20_000 });'],
+          ['Start the app', '// spring-boot-maven-plugin start', "webServer: { command: 'npm run start', url: 'http://localhost:3000' }"],
+          ['Catch type errors', 'mvn test  // compiles first', 'npx tsc --noEmit'],
           'Running at scale',
           ['Parallel', '<suite parallel="methods" thread-count="4">', 'fullyParallel: true, workers: 4'],
           ['Retry', '@Test(retryAnalyzer = Retry.class)', 'retries: 2'],

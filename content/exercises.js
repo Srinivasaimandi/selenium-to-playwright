@@ -6,6 +6,7 @@
  *   brief     HTML: what the page under test looks like, so the user can pick good locators
  *   starter   code the editor starts with (defaults to an empty test named after the exercise)
  *   file      file name shown above the editor (defaults to <id>.spec.ts)
+ *   seleniumLang  highlighting for the Selenium snippet (defaults to java; e.g. 'xml' for testng.xml)
  *
  * Check:  { label, re }            passes when the regex matches the normalized code
  *         { label, re, absent }    passes when it does NOT match
@@ -489,6 +490,53 @@ export default defineConfig({
 
     /* ------------------------------------------------------------------ */
     {
+      id: 'timeouts-config',
+      title: 'Translate the timeouts',
+      topic: 'timeouts',
+      level: 'Core',
+      file: 'playwright.config.ts',
+      brief: `The Selenium suite below sets four kinds of timeout. Give each test 60 seconds, let assertions retry for up to
+        10 seconds and allow 45 seconds for page loads. One of the four shouldn't be ported at all.`,
+      selenium: `
+driver.manage().timeouts().implicitlyWait(Duration.ofSeconds(10));
+driver.manage().timeouts().pageLoadTimeout(Duration.ofSeconds(45));
+
+@Test(timeOut = 60000)
+public void placesAnOrder() { ... }
+
+// every explicit wait in the suite:
+new WebDriverWait(driver, Duration.ofSeconds(10));`,
+      starter: `import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  // Test, assertion and navigation timeouts go here.
+});
+`,
+      solution: `import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  use: {
+    navigationTimeout: 45_000,
+  },
+});
+`,
+      checks: [
+        { label: 'Each test gets 60 seconds: top-level <code>timeout</code>', test: c => /[{,]timeout:(60_?000|60\*1_?000)/.test(c.replace(/(expect|use):\{[^}]*\}/g, '')) },
+        { label: 'Assertions retry for 10 seconds: <code>expect: { timeout }</code>', re: /expect:\{[^}]*timeout:(10_?000|10\*1_?000)/ },
+        { label: 'Page loads get 45 seconds: <code>use: { navigationTimeout }</code>', re: /use:\{[^}]*navigationTimeout:(45_?000|45\*1_?000)/ },
+        { label: "The implicit wait isn't ported as <code>actionTimeout</code>", re: /actionTimeout/, absent: true },
+        { label: 'No runner <code>timeout</code> inside <code>use</code>', re: /use:\{[^}]*[{,]timeout:/, absent: true },
+      ],
+      hints: [
+        `Runner options (<code>timeout</code>, <code>expect</code>) are top-level; <code>navigationTimeout</code> is a browser option, so it goes inside <code>use</code>.`,
+        `Playwright already waits for elements before every action, so the implicit wait has no counterpart.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
       id: 'mock-api',
       title: 'Mock an API response',
       topic: 'network-mocking',
@@ -587,6 +635,82 @@ export class LoginPage {
       hints: [
         `<code>constructor(readonly page: Page)</code> declares and assigns the field in one go.`,
         `Methods that act on the page must be <code>async</code> and <code>await</code> every action.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'projects-setup',
+      title: 'Cross-browser projects with a setup step',
+      topic: 'projects',
+      level: 'Stretch',
+      file: 'playwright.config.ts',
+      seleniumLang: 'xml',
+      brief: `This <code>testng.xml</code> runs the checkout tests in Chrome and Firefox, logging in first with a
+        <code>@BeforeSuite</code> class, against an app someone starts by hand on port 3000. Write the config: start the app
+        with <code>npm run start</code> (reuse a running one locally, never on CI), set the base URL, add a
+        <code>setup</code> project for <code>*.setup.ts</code> files, and make Chromium and Firefox projects depend on it.`,
+      selenium: `
+<suite name="Regression" parallel="tests">
+  <parameter name="baseUrl" value="http://localhost:3000"/>
+  <test name="Chrome">
+    <parameter name="browser" value="chrome"/>
+    <classes>
+      <class name="hooks.LogInOnce"/>  <!-- @BeforeSuite -->
+      <class name="tests.CheckoutTest"/>
+    </classes>
+  </test>
+  <test name="Firefox">
+    <parameter name="browser" value="firefox"/>
+    <classes>
+      <class name="hooks.LogInOnce"/>
+      <class name="tests.CheckoutTest"/>
+    </classes>
+  </test>
+</suite>`,
+      starter: `import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  // webServer, use.baseURL and projects go here.
+});
+`,
+      solution: `import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  webServer: {
+    command: 'npm run start',
+    url: 'http://localhost:3000',
+    reuseExistingServer: !process.env.CI,
+  },
+  use: {
+    baseURL: 'http://localhost:3000',
+  },
+  projects: [
+    { name: 'setup', testMatch: '**/*.setup.ts' },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+      dependencies: ['setup'],
+    },
+  ],
+});
+`,
+      checks: [
+        { label: '<code>webServer</code> runs <code>npm run start</code> and waits for port 3000', test: c => /webServer:\{/.test(c) && /command:'npm run start'/.test(c) && /url:'http:\/\/localhost:3000\/?'/.test(c) },
+        { label: 'Reuses a running app locally, never on CI', re: /reuseExistingServer:!process\.env\.CI/ },
+        { label: '<code>use.baseURL</code> points at the app', re: /use:\{[^}]*baseURL:'http:\/\/localhost:3000\/?'/ },
+        { label: 'A <code>setup</code> project that matches <code>*.setup.ts</code>', test: c => { const m = c.match(/\{[^{}]*name:'setup'[^{}]*\}/); return !!m && /testMatch:[^,}]*setup/.test(m[0]); } },
+        { label: 'Chromium and Firefox projects use <code>devices</code>', test: c => c.includes("devices['Desktop Chrome']") && c.includes("devices['Desktop Firefox']") },
+        { label: 'Both browser projects depend on <code>setup</code>', test: c => (c.match(/dependencies:\['setup'\]/g) || []).length >= 2 },
+      ],
+      hints: [
+        `Projects run in parallel unless one lists another in <code>dependencies</code>.`,
+        `<code>testMatch</code> takes a glob such as <code>'**/*.setup.ts'</code> or a regular expression.`,
       ],
     },
   ];
