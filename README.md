@@ -3,6 +3,10 @@
 A side-by-side guide that teaches Selenium (Java) engineers Playwright (TypeScript).
 Every topic shows Selenium on the left and Playwright on the right; equivalent lines share a row.
 
+The guide has **52 topics in 11 groups** (192 sections), plus **23 practice exercises** in a type-checked editor:
+Getting Started · Core Concepts · Tooling · Configuration · Test Design · Beyond Selenium · Visual & Accessibility ·
+Advanced Browser Control · Running at Scale · Strategy & Ecosystem · Reference.
+
 Live: https://srinivasaimandi.github.io/selenium-to-playwright/
 
 ## Run it
@@ -22,7 +26,7 @@ index.html            page shell: top bar, view toggle, sidebar, content area
 assets/styles.css     "field guide" theme (light/dark), layout, comparison grid, responsive rules
 assets/highlight.js   tiny syntax highlighter (java, ts, shell, xml, yaml, text)
 assets/app.js         router (#/topic/section), sidebar, page rendering, contents rail, copy buttons
-content/topics.js     topic list: Getting Started, Core Concepts, Cheat Sheet
+content/topics.js     menu order for every group; also holds Getting Started, most Core Concepts topics and the Cheat Sheet
 content/core-concepts-more.js  Async/Await, Shadow DOM, Element State, Web Tables, Cookies, Emulation
 content/test-design.js       Page Object Model, Fixtures, Data-driven Tests
 content/test-design-more.js  Tags & Annotations, Global Setup, Test Data, Custom Assertions
