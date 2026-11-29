@@ -88,7 +88,7 @@
 }
 
 /* dark syntax palette: every code panel, and everything in dark mode */
-.compare, .code-panel, .editor-panel, .practice-banner, [data-theme="dark"] {
+.compare, .code-panel, .editor-panel, .dom-panel, .practice-banner, [data-theme="dark"] {
   --tk-kw: #ff8f8f;
   --tk-str: #a6e3a1;
   --tk-com: #7d776c;
@@ -1035,6 +1035,28 @@ body[data-side="pw"] .cheat .sel { display: none; }
 .level-core { color: var(--pw); border-color: color-mix(in srgb, var(--pw) 30%, var(--border)); }
 .level-stretch { color: var(--sel); border-color: color-mix(in srgb, var(--sel) 30%, var(--border)); }
 .level-interview { color: var(--text-2); border-color: var(--border-strong); background: var(--surface); }
+.level-fixit, .level-findthebug { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, var(--border)); }
+.level-refactor { color: var(--tip); border-color: color-mix(in srgb, var(--tip) 30%, var(--border)); }
+.level-capstone { color: var(--bg); background: var(--text); border-color: var(--text); }
+.problem-panel {
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--warn) 25%, var(--border));
+  background: var(--warn-soft);
+  overflow: hidden;
+}
+.problem-head {
+  padding: 10px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--warn);
+  border-bottom: 1px solid color-mix(in srgb, var(--warn) 20%, var(--border));
+}
+.problem-body { padding: 14px 16px 4px; font-size: 15px; line-height: 1.65; color: var(--text-2); }
+.problem-body p { margin: 0 0 10px; }
+.problem-body ul { margin: 0 0 10px; padding-left: 20px; }
+.problem-foot { padding: 0 16px 14px; font-size: 13px; color: var(--muted); }
 .ex-question {
   max-width: 860px;
   margin: 4px 0 18px;
@@ -1307,3 +1329,30 @@ body[data-side="pw"] .cheat .sel { display: none; }
   .btn-check kbd { display: none; }
   .editor-status { display: none; }
 }
+
+/* DOM snapshot panel on exercise pages */
+.dom-panel {
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  border: 1px solid var(--code-line);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+.dom-head { border-left: 0; }
+.dom-head .tool { color: var(--code-text); }
+.dom-tabs { margin-left: auto; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--code-line); border-radius: 7px; }
+.dom-tabs button {
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--code-muted);
+  font: 600 11.5px var(--sans);
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.dom-tabs button[aria-selected="true"] { background: var(--code-line); color: var(--code-text); }
+.dom-code { max-height: 320px; overflow: auto; white-space: pre; overflow-wrap: normal; padding: 14px 18px; }
+.dom-code:hover { background: none; }
+.dom-preview { display: block; width: 100%; height: 280px; border: 0; background: #fff; }
+.dom-preview[hidden] { display: none; }
+

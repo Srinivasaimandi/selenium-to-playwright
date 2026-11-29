@@ -2,8 +2,10 @@
  *
  * Exercise: { id, title, topic, level, brief, selenium, starter?, solution, checks: [...], hints?: [...] }
  *   topic     id of the guide topic it practises (linked from the exercise and shown on that topic's page)
- *   level     'Warm-up' | 'Core' | 'Stretch' | 'Interview'
+ *   level     'Warm-up' | 'Core' | 'Stretch' | 'Fix it' | 'Find the bug' | 'Refactor' | 'Capstone' | 'Interview'
  *   question  (optional) the interview question the exercise is based on, shown above the brief
+ *   problem   HTML shown instead of Selenium code for 'Fix it', 'Find the bug' and 'Refactor' exercises,
+ *             whose starter is the existing Playwright test to work on (leave out `selenium`)
  *   brief     HTML: what the page under test looks like, so the user can pick good locators
  *   starter   code the editor starts with (defaults to an empty test named after the exercise)
  *   file      file name shown above the editor (defaults to <id>.spec.ts)
@@ -1955,6 +1957,818 @@ test('fake share', async ({ page }) => {
       ],
     },
     /* ================================================================== */
+    /* Fix it: working Playwright tests full of Selenium habits */
+    /* ================================================================== */
+    {
+      id: 'fix-sleeps',
+      title: 'A slow, flaky test full of waits',
+      topic: 'waits',
+      level: 'Fix it',
+      problem: `<p>This test takes over nine seconds and still fails about once in ten runs on CI with
+        <code>expected true, received false</code>.</p>
+        <p>Make it fast and reliable: no fixed waits, no separate wait steps, and assertions that retry. The field is
+        labelled <strong>Name</strong>.</p>`,
+      brief: `Remove the Selenium-style waiting and let Playwright's auto-waiting and web-first assertions do the work.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('saves the profile', async ({ page }) => {
+  await page.goto('/profile');
+  await page.waitForTimeout(3000);
+  await page.waitForSelector('#name');
+  await page.locator('#name').fill('Ada');
+  await page.waitForTimeout(1000);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForTimeout(5000);
+  expect(await page.getByRole('status').isVisible()).toBe(true);
+  expect(await page.getByRole('status').textContent()).toBe('Profile saved');
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('saves the profile', async ({ page }) => {
+  await page.goto('/profile');
+  await page.getByLabel('Name').fill('Ada');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Profile saved');
+});
+`,
+      checks: [
+        { label: 'No fixed waits (<code>waitForTimeout</code>)', re: /waitForTimeout/, absent: true },
+        { label: 'No separate wait steps (<code>waitForSelector</code>)', re: /waitForSelector/, absent: true },
+        { label: 'No <code>expect(await …)</code> snapshots', re: /expect\(await /, absent: true },
+        { label: 'Still fills <strong>Ada</strong> and clicks <strong>Save</strong>', test: c => /\.fill\('Ada'\)/.test(c) && /getByRole\('button',\{name:'Save'[^}]*\}\)\.click\(\)/.test(c) },
+        { label: 'One retrying assertion on the status message', re: /expect\(page\.getByRole\('status'\)\)\.toHaveText\('Profile saved'\)/ },
+      ],
+      hints: [
+        `<code>fill()</code> and <code>click()</code> wait for their element; the waits before them add nothing but time.`,
+        `<code>toHaveText()</code> covers both "is it there" and "does it say the right thing", and retries.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'fix-locators',
+      title: 'Locators that broke on a CSS refactor',
+      topic: 'locators',
+      level: 'Fix it',
+      problem: `<p>A front-end refactor renamed some classes and moved two <code>div</code>s. Nothing changed for users,
+        but this test broke.</p>
+        <p>Rewrite every locator the way a user would find the element: fields labelled <strong>Email</strong> and
+        <strong>Password</strong>, a button reading <strong>Create account</strong>, and a success message with
+        <code>role="status"</code>.</p>`,
+      brief: `Replace structure-based XPath and CSS with user-facing locators that survive markup changes.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('signs up', async ({ page }) => {
+  await page.goto('/signup');
+  await page.locator('//div[2]/form/div[1]/input').fill('ada@example.com');
+  await page.locator('form > div:nth-child(2) > input').fill('s3cret!');
+  await page.locator('.btn.btn-primary.signup-btn').click();
+  await expect(page.locator('div.alert.alert-success > span')).toHaveText('Welcome, Ada!');
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('signs up', async ({ page }) => {
+  await page.goto('/signup');
+  await page.getByLabel('Email').fill('ada@example.com');
+  await page.getByLabel('Password').fill('s3cret!');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('status')).toHaveText('Welcome, Ada!');
+});
+`,
+      checks: [
+        { label: 'Fields found by their labels', test: c => /getByLabel\('Email'[^)]*\)\.fill\('ada@example\.com'\)/.test(c) && /getByLabel\('Password'[^)]*\)\.fill\('s3cret!'\)/.test(c) },
+        { label: 'The button found by role and name', re: /getByRole\('button',\{name:'Create account'[^}]*\}\)\.click\(\)/ },
+        { label: 'The message found by its role', re: /expect\(page\.getByRole\('status'\)\)\.toHaveText\('Welcome, Ada!'\)/ },
+        { label: 'No XPath or structural CSS left', re: /locator\('(\/\/|xpath=|[^']*(>|:nth-child|\.btn|div\.))/, absent: true },
+      ],
+      hints: [
+        `Ask "how would a user describe this element?" The answer is usually its label, role and visible name.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'fix-handles',
+      title: 'ElementHandles that go stale',
+      topic: 'events-js',
+      level: 'Fix it',
+      problem: `<p>Since the app moved to React, this test fails now and then with <em>Element is not attached to the
+        DOM</em>. Element handles point at one DOM node; after a re-render they're stale, exactly like a Selenium
+        <code>WebElement</code>.</p>
+        <p>Use locators and a web-first assertion instead. The title is the page's level-1 heading; the edit box is
+        labelled <strong>List name</strong>.</p>`,
+      brief: `Swap <code>page.$</code>, <code>waitForSelector</code> and <code>$eval</code> for locators.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('renames a list', async ({ page }) => {
+  await page.goto('/lists/7');
+  const title = await page.$('h1');
+  await title!.click();
+  const input = await page.waitForSelector('input[name=title]');
+  await input.fill('Groceries');
+  await input.press('Enter');
+  const heading = await page.$eval('h1', el => el.textContent);
+  expect(heading).toBe('Groceries');
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('renames a list', async ({ page }) => {
+  await page.goto('/lists/7');
+  await page.getByRole('heading', { level: 1 }).click();
+  const name = page.getByLabel('List name');
+  await name.fill('Groceries');
+  await name.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Groceries');
+});
+`,
+      checks: [
+        { label: 'No element handles (<code>page.$</code>, <code>waitForSelector</code>, <code>$eval</code>)', re: /page\.\$\$?\(|\$\$?eval\(|waitForSelector\(/, absent: true },
+        { label: 'Clicks the heading found by role', re: /getByRole\('heading',\{[^}]*level:1[^}]*\}\)\.click\(\)/ },
+        { label: "Edits the box labelled <strong>List name</strong>", test: c => /getByLabel\('List name'/.test(c) && /\.fill\('Groceries'\)/.test(c) && /\.press\('Enter'\)/.test(c) },
+        { label: 'Checks the new title with a retrying assertion', re: /\)\)\.toHaveText\('Groceries'\)/ },
+      ],
+      hints: [
+        `A locator is looked up again on every use, so a re-render can't leave it pointing at a detached node.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'fix-assertions',
+      title: 'Assertions that check once',
+      topic: 'assertions',
+      level: 'Fix it',
+      problem: `<p>Every check in this test reads a value once and compares it. If the order summary is still loading,
+        they fail; if it settles a moment later, the test is flaky.</p>
+        <p>Replace each one with the web-first assertion that retries.</p>`,
+      brief: `Title, URL, item count, total and the <strong>Paid</strong> checkbox: one web-first assertion each.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('order summary', async ({ page }) => {
+  await page.goto('/orders/42');
+  expect(await page.title()).toBe('Order 42 · Shop');
+  expect(page.url()).toContain('/orders/42');
+  const items = await page.getByRole('listitem').count();
+  expect(items).toBe(3);
+  const total = await page.getByTestId('total').innerText();
+  expect(total).toBe('$42.50');
+  const paid = await page.getByRole('checkbox', { name: 'Paid' }).isChecked();
+  expect(paid).toBeTruthy();
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('order summary', async ({ page }) => {
+  await page.goto('/orders/42');
+  await expect(page).toHaveTitle('Order 42 · Shop');
+  await expect(page).toHaveURL(/\\/orders\\/42/);
+  await expect(page.getByRole('listitem')).toHaveCount(3);
+  await expect(page.getByTestId('total')).toHaveText('$42.50');
+  await expect(page.getByRole('checkbox', { name: 'Paid' })).toBeChecked();
+});
+`,
+      checks: [
+        { label: '<code>toHaveTitle()</code> and <code>toHaveURL()</code> on the page', test: c => /expect\(page\)\.toHaveTitle\('Order 42 · Shop'\)/.test(c) && /expect\(page\)\.toHaveURL\(/.test(c) },
+        { label: '<code>toHaveCount(3)</code> on the list items', re: /getByRole\('listitem'\)\)\.toHaveCount\(3\)/ },
+        { label: "<code>toHaveText('$42.50')</code> on the total", re: /getByTestId\('total'\)\)\.toHaveText\('\$42\.50'\)/ },
+        { label: '<code>toBeChecked()</code> on <strong>Paid</strong>', re: /\)\)\.toBeChecked\(\)/ },
+        { label: 'No values read before asserting', re: /expect\(await |expect\(page\.url\(\)\)|\.(count|innerText|textContent|isChecked)\(\)/, absent: true },
+      ],
+      hints: [
+        `Pattern: <code>expect(await x.value()).toBe(v)</code> becomes <code>await expect(x).toHaveValueLike(v)</code>; pass the locator, not what you read from it.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'fix-shared-state',
+      title: 'A test that only passes after another',
+      topic: 'parallel',
+      level: 'Fix it',
+      problem: `<p>The second test passes only when it runs straight after the first, in the same worker. Run on its own,
+        in parallel, or as a retry, <code>orderId</code> is <code>undefined</code>.</p>
+        <p>Make each test independent: the cancel test should create the order it cancels.</p>`,
+      brief: `Remove the shared variable. Don't force the tests into one worker with serial mode.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+let orderId: string;
+
+test('creates an order', async ({ request }) => {
+  const response = await request.post('/api/orders', { data: { item: 'Laptop' } });
+  orderId = (await response.json()).id;
+  expect(response.status()).toBe(201);
+});
+
+test('cancels the order', async ({ request }) => {
+  const response = await request.post('/api/orders/' + orderId + '/cancel');
+  await expect(response).toBeOK();
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('creates an order', async ({ request }) => {
+  const response = await request.post('/api/orders', { data: { item: 'Laptop' } });
+  expect(response.status()).toBe(201);
+});
+
+test('cancels an order', async ({ request }) => {
+  const created = await request.post('/api/orders', { data: { item: 'Laptop' } });
+  const { id } = await created.json();
+  const response = await request.post('/api/orders/' + id + '/cancel');
+  await expect(response).toBeOK();
+});
+`,
+      checks: [
+        { label: 'No variable shared between tests', re: /let orderId|let [\w$]+:string;/, absent: true },
+        { label: 'The cancel test creates its own order first', test: c => { const i = c.search(/test\('cancels/); if (i === -1) return false; const rest = c.slice(i); const p = rest.search(/request\.post\('\/api\/orders',/); const x = rest.search(/\/cancel'\)/); return p !== -1 && x !== -1 && p < x; } },
+        { label: 'It still checks the cancellation succeeded', re: /toBeOK\(\)|status\(\)\)\.toBe\(20[04]\)/ },
+        { label: 'No serial mode to paper over it', re: /mode:'serial'/, absent: true },
+      ],
+      hints: [
+        `If a test needs data, it creates that data. Through the API it costs milliseconds.`,
+      ],
+    },
+
+    /* ================================================================== */
+    /* Find the bug: code that type-checks but is wrong */
+    /* ================================================================== */
+    {
+      id: 'bug-missing-await',
+      title: 'It passes even when saving is broken',
+      topic: 'async-await',
+      level: 'Find the bug',
+      problem: `<p>This test passes even on days when saving is broken and no message ever appears. There are no
+        errors, no warnings, and the test report is green.</p>`,
+      brief: `Find out why the test can't fail, and fix it.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('saves the profile', async ({ page }) => {
+  await page.goto('/profile');
+  await page.getByLabel('Name').fill('Ada');
+  await page.getByRole('button', { name: 'Save' }).click();
+  expect(page.getByRole('status')).toHaveText('Profile saved');
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('saves the profile', async ({ page }) => {
+  await page.goto('/profile');
+  await page.getByLabel('Name').fill('Ada');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Profile saved');
+});
+`,
+      checks: [
+        { label: 'The assertion is awaited', re: /await expect\(page\.getByRole\('status'\)\)\.toHaveText\('Profile saved'\)/ },
+        { label: 'The steps are unchanged', test: c => /\.fill\('Ada'\)/.test(c) && /name:'Save'/.test(c) },
+      ],
+      hints: [
+        `A web-first assertion returns a promise. Nobody waits for it, so the test ends first.`,
+        `The <code>@typescript-eslint/no-floating-promises</code> lint rule catches this bug automatically.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'bug-event-order',
+      title: 'The export test always times out',
+      topic: 'events-js',
+      level: 'Find the bug',
+      problem: `<p>This test times out after 30 seconds, every run. Clicking <strong>Export</strong> by hand downloads
+        <code>orders.csv</code> straight away.</p>`,
+      brief: `Find out what the test is waiting for, and fix the order of the steps.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('exports orders', async ({ page }) => {
+  await page.goto('/orders');
+  const download = await page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export' }).click();
+  expect(download.suggestedFilename()).toBe('orders.csv');
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('exports orders', async ({ page }) => {
+  await page.goto('/orders');
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('orders.csv');
+});
+`,
+      checks: [
+        { label: 'Starts waiting before the click, without awaiting yet', test: c => { const i = c.search(/waitForEvent\('download'\)/); const j = c.search(/Export'[^}]*\}\)\.click\(\)/); return i !== -1 && j !== -1 && i < j && !/=await page\.waitForEvent\('download'\)/.test(c); } },
+        { label: 'Awaits the download after the click', re: /=await [\w$]+;|await Promise\.all/ },
+        { label: 'Still checks the file name', re: /suggestedFilename\(\)\)\.toBe\('orders\.csv'\)/ },
+      ],
+      hints: [
+        `<code>await page.waitForEvent('download')</code> pauses the test until a download starts. What has to happen for one to start?`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'bug-route-after-goto',
+      title: 'The mock is ignored',
+      topic: 'network-mocking',
+      level: 'Find the bug',
+      problem: `<p>The test fails with the real orders on screen, as if the mock didn't exist. The URL pattern is
+        right.</p>`,
+      brief: `Find why the page never sees the mocked response, and fix it without reloading the page.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('shows an empty order list', async ({ page }) => {
+  await page.goto('/orders');
+  await page.route('**/api/orders', route => route.fulfill({ json: [] }));
+  await expect(page.getByText('No orders yet')).toBeVisible();
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('shows an empty order list', async ({ page }) => {
+  await page.route('**/api/orders', route => route.fulfill({ json: [] }));
+  await page.goto('/orders');
+  await expect(page.getByText('No orders yet')).toBeVisible();
+});
+`,
+      checks: [
+        { label: 'The route is set up before the page loads', test: c => { const i = c.search(/\.route\(/); const j = c.search(/\.goto\(/); return i !== -1 && j !== -1 && i < j; } },
+        { label: 'No reload to work around it', re: /\.reload\(\)/, absent: true },
+        { label: 'Still checks the empty state', re: /getByText\('No orders yet'[^)]*\)\)\.toBeVisible\(\)/ },
+      ],
+      hints: [
+        `The page requests <code>/api/orders</code> while it loads. A route only affects requests made after it exists.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'bug-wrong-row',
+      title: 'It deleted the wrong product, and passed',
+      topic: 'tables',
+      level: 'Find the bug',
+      problem: `<p>The test passes, but the trace shows it deleted <strong>Coffee beans</strong>, the first product, not
+        the <strong>Laptop</strong>. Its assertion would pass whichever product went.</p>`,
+      brief: `Fix the step so it deletes the Laptop row, and the assertion so it fails if the Laptop is still there.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('deletes the laptop', async ({ page }) => {
+  await page.goto('/products');
+  await page.getByRole('button', { name: 'Delete' }).first().click();
+  await expect(page.getByRole('row')).toHaveCount(3);
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('deletes the laptop', async ({ page }) => {
+  await page.goto('/products');
+  const laptop = page.getByRole('row').filter({ hasText: 'Laptop' });
+  await laptop.getByRole('button', { name: 'Delete' }).click();
+  await expect(laptop).toHaveCount(0);
+});
+`,
+      checks: [
+        { label: "Finds the row with <code>filter({ hasText: 'Laptop' })</code>", re: /filter\(\{hasText:('Laptop'|\/Laptop\/[a-z]*)\}\)/ },
+        { label: 'Clicks <strong>Delete</strong> inside that row', test: c => /filter\(\{hasText:[^}]*Laptop[^}]*\}\)\.getByRole\('button',\{name:'Delete'/.test(c) || /[\w$]+\.getByRole\('button',\{name:'Delete'[^}]*\}\)\.click\(\)/.test(c) && !/page\.getByRole\('button',\{name:'Delete'/.test(c) },
+        { label: 'No <code>.first()</code> or <code>.nth()</code>', re: /\.(first|nth)\(/, absent: true },
+        { label: 'Asserts the Laptop specifically is gone', re: /expect\((page\.getByRole\('row'\)\.filter\(\{hasText:[^}]*Laptop[^}]*\}\)|page\.getByText\('Laptop'[^)]*\)|[\w$]+)\)\.(toHaveCount\(0\)|toBeHidden\(\)|not\.toBeVisible\(\))/ },
+        { label: 'No row count that any deletion would satisfy', re: /getByRole\('row'\)\)\.toHaveCount\(/, absent: true },
+      ],
+      hints: [
+        `<code>.first()</code> silenced the strict-mode error, and with it the warning that the locator was ambiguous.`,
+        `Keep the Laptop row locator in a variable, click inside it, then <code>await expect(laptop).toHaveCount(0)</code>.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'bug-parallel-data',
+      title: 'Passed once, fails ever since',
+      topic: 'test-data',
+      level: 'Find the bug',
+      problem: `<p>The sign-up test passed the first time it ran and has failed on every run since with
+        <em>Email already registered</em>. With two browser projects configured, one of them fails even on a freshly
+        reset database.</p>`,
+      brief: `Find what every run, and every project, has in common, and make it unique.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('signs up a new user', async ({ page }) => {
+  await page.goto('/signup');
+  await page.getByLabel('Email').fill('test.user@example.com');
+  await page.getByLabel('Password').fill('s3cret!');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('status')).toHaveText('Account created');
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('signs up a new user', async ({ page }) => {
+  const email = \`user_\${Date.now()}_\${test.info().workerIndex}@example.com\`;
+  await page.goto('/signup');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('s3cret!');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('status')).toHaveText('Account created');
+});
+`,
+      checks: [
+        { label: 'The email is unique per run', re: /Date\.now\(\)|randomUUID\(\)|workerIndex|parallelIndex|testId/ },
+        { label: 'No fixed email address', re: /fill\('test\.user@example\.com'\)/, absent: true },
+        { label: 'Still signs up and checks the message', test: c => /name:'Create account'/.test(c) && /toHaveText\('Account created'\)/.test(c) },
+      ],
+      hints: [
+        `Every run and every project uses the same email, and the first one to sign up wins.`,
+      ],
+    },
+
+    /* ================================================================== */
+    /* Refactor */
+    /* ================================================================== */
+    {
+      id: 'refactor-login-fixture',
+      title: 'Three tests that log in by hand',
+      topic: 'fixtures',
+      level: 'Refactor',
+      problem: `<p>Each test repeats the same five login steps before doing anything useful. Changing the login form
+        means editing every test.</p>
+        <p>Move the login into a fixture that gives tests a page that's already signed in. Keep each test's own steps
+        and assertions.</p>`,
+      brief: `One login, in one fixture, used by all three tests.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('shows the dashboard', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('ada');
+  await page.getByLabel('Password').fill('secret');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('**/dashboard');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+});
+
+test('opens settings', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('ada');
+  await page.getByLabel('Password').fill('secret');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('**/dashboard');
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+});
+
+test('signs out', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('ada');
+  await page.getByLabel('Password').fill('secret');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.waitForURL('**/dashboard');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByText('Signed out')).toBeVisible();
+});
+`,
+      solution: `import { test as base, expect, type Page } from '@playwright/test';
+
+const test = base.extend<{ signedInPage: Page }>({
+  signedInPage: async ({ page }, use) => {
+    await page.goto('/login');
+    await page.getByLabel('Username').fill('ada');
+    await page.getByLabel('Password').fill('secret');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL('**/dashboard');
+    await use(page);
+  },
+});
+
+test('shows the dashboard', async ({ signedInPage }) => {
+  await expect(signedInPage.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+});
+
+test('opens settings', async ({ signedInPage }) => {
+  await signedInPage.getByRole('link', { name: 'Settings' }).click();
+  await expect(signedInPage.getByRole('heading', { name: 'Settings' })).toBeVisible();
+});
+
+test('signs out', async ({ signedInPage }) => {
+  await signedInPage.getByRole('button', { name: 'Sign out' }).click();
+  await expect(signedInPage.getByText('Signed out')).toBeVisible();
+});
+`,
+      checks: [
+        { label: 'The login steps appear once', test: c => (c.match(/getByLabel\('Username'\)/g) || []).length === 1 && (c.match(/name:'Sign in'/g) || []).length === 1 },
+        { label: 'A fixture built with <code>base.extend</code> that hands over the page', test: c => /base\.extend<\{[\w$]+:Page;?\}>\(/.test(c) && /await use\(page\)/.test(c) },
+        { label: 'All three tests use the fixture', test: c => { const m = c.match(/base\.extend<\{([\w$]+):Page/); return !!m && (c.match(new RegExp('async\\(\\{[^}]*\\b' + m[1] + '\\b[^}]*\\}\\)=>', 'g')) || []).length >= 3; } },
+        { label: "Each test keeps its own checks", test: c => /'Dashboard'/.test(c) && /'Settings'/.test(c) && /'Signed out'/.test(c) },
+      ],
+      hints: [
+        `A fixture can do work before <code>await use(page)</code>: here, the login.`,
+        `Even better in a real suite: log in once and save <code>storageState</code> (see Authentication Reuse).`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'refactor-page-object',
+      title: 'The same locators in every test',
+      topic: 'page-objects',
+      level: 'Refactor',
+      problem: `<p>Both tests build the same "Add to cart" locator by hand, and the second builds it twice. When the
+        product cards change, every copy has to change.</p>
+        <p>Extract a <code>ShopPage</code> class with an <code>open()</code> method, an <code>add(product)</code> method and
+        a <code>cartCount</code> locator. Keep the assertions in the tests.</p>`,
+      brief: `One place for the shop page's locators; tests read like the steps a user takes.`,
+      starter: `import { test, expect, type Page, type Locator } from '@playwright/test';
+
+test('adds a laptop', async ({ page }) => {
+  await page.goto('/shop');
+  await page.getByRole('listitem').filter({ hasText: 'Laptop' })
+    .getByRole('button', { name: 'Add to cart' }).click();
+  await expect(page.getByTestId('cart-count')).toHaveText('1');
+});
+
+test('adds two products', async ({ page }) => {
+  await page.goto('/shop');
+  await page.getByRole('listitem').filter({ hasText: 'Laptop' })
+    .getByRole('button', { name: 'Add to cart' }).click();
+  await page.getByRole('listitem').filter({ hasText: 'Mouse' })
+    .getByRole('button', { name: 'Add to cart' }).click();
+  await expect(page.getByTestId('cart-count')).toHaveText('2');
+});
+`,
+      solution: `import { test, expect, type Page, type Locator } from '@playwright/test';
+
+class ShopPage {
+  readonly cartCount: Locator;
+
+  constructor(readonly page: Page) {
+    this.cartCount = page.getByTestId('cart-count');
+  }
+
+  async open() {
+    await this.page.goto('/shop');
+  }
+
+  async add(product: string) {
+    await this.page.getByRole('listitem').filter({ hasText: product })
+      .getByRole('button', { name: 'Add to cart' }).click();
+  }
+}
+
+test('adds a laptop', async ({ page }) => {
+  const shop = new ShopPage(page);
+  await shop.open();
+  await shop.add('Laptop');
+  await expect(shop.cartCount).toHaveText('1');
+});
+
+test('adds two products', async ({ page }) => {
+  const shop = new ShopPage(page);
+  await shop.open();
+  await shop.add('Laptop');
+  await shop.add('Mouse');
+  await expect(shop.cartCount).toHaveText('2');
+});
+`,
+      checks: [
+        { label: "A <code>ShopPage</code> class taking a <code>Page</code>", re: /class ShopPage\{[^]*constructor\(((private|public|readonly) )*[\w$]+:Page\)/ },
+        { label: "An <code>add(product: string)</code> method", re: /async add\([\w$]+:string\)/ },
+        { label: "The <strong>Add to cart</strong> locator is written once", test: c => (c.match(/name:'Add to cart'/g) || []).length === 1 },
+        { label: "The <code>cart-count</code> locator is written once", test: c => (c.match(/getByTestId\('cart-count'\)/g) || []).length === 1 },
+        { label: "Tests call <code>add('Laptop')</code> and <code>add('Mouse')</code>", test: c => /\.add\('Laptop'\)/.test(c) && /\.add\('Mouse'\)/.test(c) },
+        { label: 'Assertions stay in the tests, not in the class', test: c => { const i = c.indexOf('class ShopPage{'); const j = c.indexOf("test('", i); return i !== -1 && j !== -1 && !c.slice(i, j).includes('expect(') && /toHaveText\('1'\)/.test(c) && /toHaveText\('2'\)/.test(c); } },
+      ],
+      hints: [
+        `Page objects own the locators and the steps; tests own the expectations.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'refactor-slow-expect',
+      title: 'The same timeout on every assertion',
+      topic: 'custom-assertions',
+      level: 'Refactor',
+      problem: `<p>Report generation is slow, so every assertion here repeats <code>{ timeout: 15_000 }</code>. Raising
+        the global timeout would slow down every other failure in the suite.</p>
+        <p>Define a slow <code>expect</code> once, for these checks only, and use it for all four.</p>`,
+      brief: `One configured <code>expect</code>, four assertions, no repeated options.`,
+      starter: `import { test, expect } from '@playwright/test';
+
+test('builds the annual report', async ({ page }) => {
+  await page.goto('/reports/annual');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await expect(page.getByText('Report ready')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('rows')).toHaveText('1,204 rows', { timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'Download PDF' })).toBeEnabled({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'Download CSV' })).toBeEnabled({ timeout: 15_000 });
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+const slowExpect = expect.configure({ timeout: 15_000 });
+
+test('builds the annual report', async ({ page }) => {
+  await page.goto('/reports/annual');
+  await page.getByRole('button', { name: 'Generate' }).click();
+  await slowExpect(page.getByText('Report ready')).toBeVisible();
+  await slowExpect(page.getByTestId('rows')).toHaveText('1,204 rows');
+  await slowExpect(page.getByRole('link', { name: 'Download PDF' })).toBeEnabled();
+  await slowExpect(page.getByRole('link', { name: 'Download CSV' })).toBeEnabled();
+});
+`,
+      checks: [
+        { label: 'Defines a slow expect with <code>expect.configure()</code>', re: /const [\w$]+=expect\.configure\(\{timeout:15_?000\}\)/ },
+        { label: 'The timeout is written once', test: c => (c.match(/timeout:15_?000/g) || []).length === 1 },
+        { label: 'All four assertions use it', test: c => { const m = c.match(/const ([\w$]+)=expect\.configure/); return !!m && (c.match(new RegExp('await ' + m[1] + '\\(', 'g')) || []).length >= 4; } },
+        { label: 'The test timeout and global config are left alone', re: /setTimeout\(|test\.slow\(/, absent: true },
+      ],
+      hints: [
+        `<code>expect.configure({ timeout })</code> returns a new <code>expect</code>; the default one is unchanged.`,
+      ],
+    },
+
+    /* ================================================================== */
+    /* Capstones: a whole class or suite */
+    /* ================================================================== */
+    {
+      id: 'capstone-checkout',
+      title: 'Migrate a whole TestNG test class',
+      topic: 'first-test',
+      level: 'Capstone',
+      brief: `Migrate the class in one go. The login form has labels <strong>Username</strong> and
+        <strong>Password</strong> and a <strong>Sign in</strong> button, and lands on <code>/shop</code>. Products are list
+        items with an <strong>Add to cart</strong> button; the cart count has test id <code>cart-count</code>. Then a
+        <strong>Cart</strong> link, a <strong>Checkout</strong> button, and the confirmation in the level-1 heading.`,
+      selenium: `
+public class CheckoutTest {
+    private WebDriver driver;
+    private WebDriverWait wait;
+
+    @BeforeMethod
+    public void setUp() {
+        driver = new ChromeDriver();
+        wait = new WebDriverWait(driver, Duration.ofSeconds(10));
+        driver.get(BASE_URL + "/login");
+        driver.findElement(By.id("username")).sendKeys("ada");
+        driver.findElement(By.id("password")).sendKeys("secret");
+        driver.findElement(By.cssSelector("button[type=submit]")).click();
+        wait.until(ExpectedConditions.urlContains("/shop"));
+    }
+
+    @Test
+    public void addsToCart() {
+        driver.findElement(By.xpath(
+            "//li[contains(., 'Laptop')]//button[text()='Add to cart']")).click();
+        wait.until(ExpectedConditions.textToBe(By.id("cart-count"), "1"));
+    }
+
+    @Test
+    public void checksOut() throws InterruptedException {
+        driver.findElement(By.xpath(
+            "//li[contains(., 'Laptop')]//button[text()='Add to cart']")).click();
+        driver.findElement(By.linkText("Cart")).click();
+        Thread.sleep(2000);
+        driver.findElement(By.id("checkout")).click();
+        WebElement heading = wait.until(
+            ExpectedConditions.visibilityOfElementLocated(By.tagName("h1")));
+        Assert.assertEquals(heading.getText(), "Thank you for your order");
+    }
+
+    @AfterMethod(alwaysRun = true)
+    public void tearDown() {
+        driver.quit();
+    }
+}`,
+      starter: `import { test, expect } from '@playwright/test';
+
+// The whole class: setup, both tests. (No driver to create or quit.)
+`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test.describe('checkout', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('Username').fill('ada');
+    await page.getByLabel('Password').fill('secret');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL('**/shop');
+  });
+
+  test('adds to cart', async ({ page }) => {
+    await page.getByRole('listitem').filter({ hasText: 'Laptop' })
+      .getByRole('button', { name: 'Add to cart' }).click();
+    await expect(page.getByTestId('cart-count')).toHaveText('1');
+  });
+
+  test('checks out', async ({ page }) => {
+    await page.getByRole('listitem').filter({ hasText: 'Laptop' })
+      .getByRole('button', { name: 'Add to cart' }).click();
+    await page.getByRole('link', { name: 'Cart' }).click();
+    await page.getByRole('button', { name: 'Checkout' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Thank you for your order');
+  });
+});
+`,
+      checks: [
+        { label: '<code>@BeforeMethod</code> login becomes <code>test.beforeEach</code>', test: c => /test\.beforeEach\(async\(\{page\}\)=>/.test(c) && /getByLabel\('Username'\)\.fill\('ada'\)/.test(c) && /getByLabel\('Password'\)\.fill\('secret'\)/.test(c) && /name:'Sign in'/.test(c) },
+        { label: 'Waits for <code>/shop</code> after signing in', re: /waitForURL\('[^']*shop[^']*'\)|toHaveURL\(/ },
+        { label: 'Adds the Laptop through its list item', re: /filter\(\{hasText:'Laptop'\}\)\.getByRole\('button',\{name:'Add to cart'/ },
+        { label: "The cart count: <code>toHaveText('1')</code>", re: /getByTestId\('cart-count'\)\)\.toHaveText\('1'\)/ },
+        { label: '<strong>Cart</strong> link and <strong>Checkout</strong> button by role', test: c => /getByRole\('link',\{name:'Cart'[^}]*\}\)\.click\(\)/.test(c) && /getByRole\('button',\{name:'Checkout'[^}]*\}\)\.click\(\)/.test(c) },
+        { label: 'The confirmation heading', re: /\)\)\.toHaveText\('Thank you for your order'\)/ },
+        { label: 'No driver lifecycle, sleeps or XPath', re: /\.launch\(|\.close\(\)|waitForTimeout|locator\('(\/\/|xpath=)/, absent: true },
+      ],
+      hints: [
+        `The driver, the wait object and <code>@AfterMethod</code> all disappear: each test gets a fresh <code>page</code>.`,
+        `Group the tests with <code>test.describe</code> so the <code>beforeEach</code> applies only to them.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'capstone-suite-config',
+      title: 'Migrate a whole suite configuration',
+      topic: 'config',
+      level: 'Capstone',
+      file: 'playwright.config.ts',
+      seleniumLang: 'xml',
+      brief: `Replace the suite file in one config: tests in <code>./tests</code>, fully parallel, two retries on CI only,
+        an HTML report plus JUnit XML at <code>results/junit.xml</code>, the QA base URL, a trace on the first retry and a
+        screenshot on failure. Log in once in a <code>setup</code> project (<code>*.setup.ts</code>) that saves
+        <code>playwright/.auth/user.json</code>, and run Chromium and Firefox projects that start from it.`,
+      selenium: `
+<suite name="Regression" parallel="tests" thread-count="4">
+  <listeners>
+    <listener class-name="listeners.ScreenshotOnFailure"/>
+    <listener class-name="org.testng.reporters.JUnitReportReporter"/>
+    <listener class-name="listeners.RetryTransformer"/>  <!-- 2 retries when CI is set -->
+  </listeners>
+  <parameter name="baseUrl" value="https://qa.shop.example.com"/>
+
+  <test name="Chrome">
+    <parameter name="browser" value="chrome"/>
+    <classes>
+      <class name="hooks.LogInOnce"/>   <!-- @BeforeSuite: log in, keep the cookies -->
+      <class name="tests.CheckoutTest"/>
+    </classes>
+  </test>
+  <test name="Firefox">
+    <parameter name="browser" value="firefox"/>
+    <classes>
+      <class name="hooks.LogInOnce"/>
+      <class name="tests.CheckoutTest"/>
+    </classes>
+  </test>
+</suite>`,
+      starter: `import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  // The whole suite: runner options, reporters, use, and projects.
+});
+`,
+      solution: `import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './tests',
+  fullyParallel: true,
+  retries: process.env.CI ? 2 : 0,
+  reporter: [['html'], ['junit', { outputFile: 'results/junit.xml' }]],
+  use: {
+    baseURL: 'https://qa.shop.example.com',
+    trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    { name: 'setup', testMatch: '**/*.setup.ts' },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], storageState: 'playwright/.auth/user.json' },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'], storageState: 'playwright/.auth/user.json' },
+      dependencies: ['setup'],
+    },
+  ],
+});
+`,
+      checks: [
+        { label: 'Runner basics: <code>testDir</code>, fully parallel, retries on CI only', test: c => /testDir:'(\.\/)?tests\/?'/.test(c) && /fullyParallel:true/.test(c) && /retries:process\.env\.CI\?2:0/.test(c) },
+        { label: 'HTML report plus JUnit XML at <code>results/junit.xml</code>', test: c => /\['html'/.test(c) && /\['junit',\{outputFile:'results\/junit\.xml'\}\]/.test(c) },
+        { label: 'Base URL, trace and screenshot inside <code>use</code>', test: c => /use:\{[^}]*baseURL:'https:\/\/qa\.shop\.example\.com\/?'/.test(c) && /trace:'(on-first-retry|retain-on-failure)'/.test(c) && /screenshot:'only-on-failure'/.test(c) },
+        { label: "A <code>setup</code> project for <code>*.setup.ts</code>", test: c => { const m = c.match(/\{[^{}]*name:'setup'[^{}]*\}/); return !!m && /testMatch:[^,}]*setup/.test(m[0]); } },
+        { label: 'Chromium and Firefox projects with <code>devices</code>', test: c => c.includes("devices['Desktop Chrome']") && c.includes("devices['Desktop Firefox']") },
+        { label: 'Both start from the saved login and depend on setup', test: c => (c.match(/storageState:'playwright\/\.auth\/user\.json'/g) || []).length >= 2 && (c.match(/dependencies:\['setup'\]/g) || []).length >= 2 },
+      ],
+      hints: [
+        `Put <code>storageState</code> on the browser projects, not at the top level: the setup project runs before the file exists.`,
+        `<code>reporter</code> takes a list: <code>[['html'], ['junit', { outputFile: '…' }]]</code>.`,
+      ],
+    },
+
+    /* ================================================================== */
     /* Interview questions: scenarios that recur across Playwright interview guides */
     /* ================================================================== */
     {
@@ -2409,7 +3223,7 @@ test('switches the store to pound', { lock: 'store-settings' }, async ({ page })
   ];
 
   window.EXERCISES.forEach(ex => {
-    ex.selenium = ex.selenium.replace(/^\n/, '');
+    if (ex.selenium) ex.selenium = ex.selenium.replace(/^\n/, '');
     if (!ex.starter) ex.starter = testStarter(ex.id.replace(/^iv-/, '').replace(/-/g, ' '));
   });
 })();
