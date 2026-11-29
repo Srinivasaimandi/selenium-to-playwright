@@ -29,6 +29,7 @@
     'Beyond Selenium': 'Things Playwright does that WebDriver cannot.',
     'Tooling': 'Editor, recorder, UI mode, traces, debugger and the command line.',
     'Configuration': 'playwright.config.ts, projects, timeouts and starting your app.',
+    'Visual & Accessibility': 'Screenshot tests, axe scans and ARIA snapshots.',
     'Running at Scale': 'Parallelism, reports and CI pipelines.',
     'Reference': 'Keep these open while you migrate.',
   };

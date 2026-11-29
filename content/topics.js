@@ -955,7 +955,8 @@ await expect(page.locator('.chart')).toHaveScreenshot('chart.png', {
         callout: {
           type: 'pw',
           body: `The first run saves a baseline image; later runs compare against it. Update baselines with
-            <code>npx playwright test --update-snapshots</code>. Generate baselines on the same OS as CI, since font rendering differs.`,
+            <code>npx playwright test --update-snapshots</code>. Generate baselines on the same OS as CI, since font rendering differs.
+            The <a href="#/visual-testing">Visual Comparisons</a> page covers masking, tolerances and baselines in depth.`,
         },
       },
     ],
@@ -1068,6 +1069,7 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
 
   ...window.TOPIC_GROUPS.testDesign,       // content/test-design.js
   ...window.TOPIC_GROUPS.beyondSelenium,   // content/beyond-selenium.js
+  ...window.TOPIC_GROUPS.visualA11y,       // content/visual-a11y.js
   ...window.TOPIC_GROUPS.runningAtScale,   // content/running-at-scale.js
 
   /* ================================================================== */
@@ -1177,6 +1179,14 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
           ['Longer wait for one check', 'new WebDriverWait(driver, Duration.ofSeconds(20))', 'await expect(el).toBeVisible({ timeout: 20_000 });'],
           ['Start the app', '// spring-boot-maven-plugin start', "webServer: { command: 'npm run start', url: 'http://localhost:3000' }"],
           ['Catch type errors', 'mvn test  // compiles first', 'npx tsc --noEmit'],
+          'Visual & accessibility',
+          ['Screenshot test', '// AShot + ImageDiffer', "await expect(page).toHaveScreenshot('orders.png');"],
+          ['Ignore a changing area', '// hide it with JavaScript first', "toHaveScreenshot({ mask: [page.getByTestId('clock')] })"],
+          ['Update baselines', '// delete and re-record images', 'npx playwright test --update-snapshots'],
+          ['Accessibility scan', 'new AxeBuilder().analyze(driver);', 'await new AxeBuilder({ page }).analyze();'],
+          ['No violations', 'assertTrue(results.violationFree());', 'expect(results.violations).toEqual([]);'],
+          ['Accessible name', 'el.getAccessibleName();', "await expect(el).toHaveAccessibleName('Save');"],
+          ['Check a whole region', '// one assertion per element', "await expect(page.getByRole('main')).toMatchAriaSnapshot(`…`);"],
           'Running at scale',
           ['Parallel', '<suite parallel="methods" thread-count="4">', 'fullyParallel: true, workers: 4'],
           ['Retry', '@Test(retryAnalyzer = Retry.class)', 'retries: 2'],
