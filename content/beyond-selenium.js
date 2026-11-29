@@ -1,4 +1,5 @@
-/* Beyond Selenium topics: Network Mocking, API Testing, Authentication Reuse, Trace Viewer & Debugging.
+/* Beyond Selenium topics: Network Mocking, API Testing, Authentication Reuse.
+ * Also the Debugging topic, exported separately because the menu lists it under Tooling.
  * Same format as content/topics.js (see the comment at the top of that file). */
 window.TOPIC_GROUPS = window.TOPIC_GROUPS || {};
 window.TOPIC_GROUPS.beyondSelenium = [
@@ -315,94 +316,94 @@ setup('authenticate via API', async ({ request }) => {
       },
     ],
   },
+];
 
-  /* ================================================================== */
-  {
-    id: 'debugging',
-    group: 'Beyond Selenium',
-    title: 'Trace Viewer & Debugging',
-    summary: 'Inspector, UI mode and the trace viewer: time-travel debugging for every action.',
-    keywords: 'debug trace viewer inspector ui mode pause screenshot video logs step',
-    intro: `Debugging Selenium usually means IDE breakpoints, screenshots from a listener and log files. Playwright adds the
-      <strong>trace viewer</strong>: a recording of every action with a DOM snapshot before and after, plus network calls,
-      console output and the line of test code — so you can investigate a CI failure as if you had been watching.`,
-    sections: [
-      {
-        id: 'live',
-        title: 'Debugging live',
-        compare: {
-          sel: { file: 'IDE', lang: 'shell' },
-          pw: { file: 'terminal', lang: 'shell' },
-          segs: [
-            [`# Set a breakpoint, then "Debug test" in the IDE`, `npx playwright test --debug                  # Inspector: step through each action`],
-            ['', `npx playwright test login.spec.ts:12 --debug  # start at a given line`],
-            ['', `npx playwright test --ui                     # timeline, DOM snapshots, watch mode`],
-            [`# Verbose WebDriver logs: -Dwebdriver.chrome.verboseLogging=true`, `DEBUG=pw:api npx playwright test           # log every Playwright call`],
-          ],
-        },
-        callout: {
-          type: 'tip',
-          body: `Add <code>await page.pause();</code> anywhere in a test to stop there and open the Inspector — the equivalent of a
-            breakpoint, with a live browser you can explore and a locator picker.`,
-        },
+/* ==================================================================== */
+window.TOPIC_GROUPS.debugging = {
+  id: 'debugging',
+  group: 'Tooling',
+  title: 'Debugging & the Inspector',
+  summary: 'Step through tests in the Inspector, pause anywhere, and capture screenshots, videos and traces on failure.',
+  keywords: 'debug trace viewer inspector ui mode pause screenshot video logs step',
+  intro: `Debugging Selenium usually means IDE breakpoints, screenshots from a listener and log files. Playwright adds the
+    <strong>trace viewer</strong>: a recording of every action with a DOM snapshot before and after, plus network calls,
+    console output and the line of test code — so you can investigate a CI failure as if you had been watching.`,
+  sections: [
+    {
+      id: 'live',
+      title: 'Debugging live',
+      compare: {
+        sel: { file: 'IDE', lang: 'shell' },
+        pw: { file: 'terminal', lang: 'shell' },
+        segs: [
+          [`# Set a breakpoint, then "Debug test" in the IDE`, `npx playwright test --debug                  # Inspector: step through each action`],
+          ['', `npx playwright test login.spec.ts:12 --debug  # start at a given line`],
+          ['', `npx playwright test --ui                     # timeline, DOM snapshots, watch mode`],
+          [`# Verbose WebDriver logs: -Dwebdriver.chrome.verboseLogging=true`, `DEBUG=pw:api npx playwright test           # log every Playwright call`],
+        ],
       },
-      {
-        id: 'trace',
-        title: 'Traces, screenshots and videos on failure',
-        compare: {
-          sel: { file: 'listeners/ScreenshotListener.java' },
-          pw: { file: 'playwright.config.ts' },
-          segs: [
-            [`
+      callout: {
+        type: 'tip',
+        body: `Add <code>await page.pause();</code> anywhere in a test to stop there and open the Inspector — the equivalent of a
+          breakpoint, with a live browser you can explore and a locator picker.`,
+      },
+    },
+    {
+      id: 'trace',
+      title: 'Traces, screenshots and videos on failure',
+      compare: {
+        sel: { file: 'listeners/ScreenshotListener.java' },
+        pw: { file: 'playwright.config.ts' },
+        segs: [
+          [`
 public class ScreenshotListener implements ITestListener {
   @Override
   public void onTestFailure(ITestResult result) {`, `
 export default defineConfig({
   use: {`],
-            [`
-    File shot = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);
-    // copy it to the report folder, attach it to the report...`, `    screenshot: 'only-on-failure',`],
-            [`    // video: needs a third-party recorder or Grid video`, `    video: 'retain-on-failure',`],
-            ['', `    trace: 'on-first-retry', // or 'retain-on-failure'`],
-            [`
+          [`
+  File shot = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);
+  // copy it to the report folder, attach it to the report...`, `    screenshot: 'only-on-failure',`],
+          [`    // video: needs a third-party recorder or Grid video`, `    video: 'retain-on-failure',`],
+          ['', `    trace: 'on-first-retry', // or 'retain-on-failure'`],
+          [`
   }
 }`, `
   },
 });`],
-          ],
-        },
-        callout: {
-          type: 'pw',
-          title: 'Opening a trace',
-          body: `Click the trace in the HTML report, or run <code>npx playwright show-trace test-results/…/trace.zip</code>. You
-            can also drop the zip onto <code>trace.playwright.dev</code>, which opens it locally in your browser.`,
-        },
+        ],
       },
-      {
-        id: 'on-demand',
-        title: 'Screenshots, logs and steps on demand',
-        compare: {
-          sel: { file: 'Selenium' },
-          pw: { file: 'Playwright' },
-          segs: [
-            [`File shot = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);`, `await page.screenshot({ path: 'checkout.png', fullPage: true });`],
-            [`File el = cart.getScreenshotAs(OutputType.FILE);`, `await cart.screenshot({ path: 'cart.png' });`],
-            [`LogEntries logs = driver.manage().logs().get(LogType.BROWSER);`, `page.on('console', msg => console.log(msg.type(), msg.text()));`],
-            ['', `page.on('pageerror', err => console.log('Uncaught:', err.message));`],
-            [`
+      callout: {
+        type: 'pw',
+        title: 'Reading a trace',
+        body: `The <a href="#/trace-viewer">Trace Viewer</a> page covers every trace mode, how to open a trace from CI, and
+          how to investigate a failure step by step.`,
+      },
+    },
+    {
+      id: 'on-demand',
+      title: 'Screenshots, logs and steps on demand',
+      compare: {
+        sel: { file: 'Selenium' },
+        pw: { file: 'Playwright' },
+        segs: [
+          [`File shot = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);`, `await page.screenshot({ path: 'checkout.png', fullPage: true });`],
+          [`File el = cart.getScreenshotAs(OutputType.FILE);`, `await cart.screenshot({ path: 'cart.png' });`],
+          [`LogEntries logs = driver.manage().logs().get(LogType.BROWSER);`, `page.on('console', msg => console.log(msg.type(), msg.text()));`],
+          ['', `page.on('pageerror', err => console.log('Uncaught:', err.message));`],
+          [`
 @Step("Add laptop to cart") // Allure
 public void addToCart() { ... }`, `
 await test.step('Add laptop to cart', async () => {
   await page.getByRole('button', { name: 'Add to cart' }).click();
 });`],
-          ],
-        },
-        callout: {
-          type: 'tip',
-          body: `<code>test.step</code> groups actions under a readable name in the HTML report, UI mode and traces — no extra
-            reporting library needed.`,
-        },
+        ],
       },
-    ],
-  },
-];
+      callout: {
+        type: 'tip',
+        body: `<code>test.step</code> groups actions under a readable name in the HTML report, UI mode and traces — no extra
+          reporting library needed.`,
+      },
+    },
+  ],
+};

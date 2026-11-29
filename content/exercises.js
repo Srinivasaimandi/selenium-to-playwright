@@ -5,6 +5,7 @@
  *   level     'Warm-up' | 'Core' | 'Stretch'
  *   brief     HTML: what the page under test looks like, so the user can pick good locators
  *   starter   code the editor starts with (defaults to an empty test named after the exercise)
+ *   file      file name shown above the editor (defaults to <id>.spec.ts)
  *
  * Check:  { label, re }            passes when the regex matches the normalized code
  *         { label, re, absent }    passes when it does NOT match
@@ -425,6 +426,64 @@ test('new tab', async ({ page }) => {
       hints: [
         `Store the promise first: <code>const popupPromise = page.waitForEvent('popup');</code>, then click, then <code>await popupPromise</code>.`,
         `If you await the event before clicking, it waits forever because the click never happens.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'evidence-config',
+      title: 'Capture evidence on failure, in config',
+      topic: 'trace-viewer',
+      level: 'Core',
+      file: 'playwright.config.ts',
+      brief: `A TestNG suite needs a retry analyzer and a listener to get evidence from CI failures. Replace both with
+        <code>playwright.config.ts</code>: retry twice on CI only (<code>process.env.CI</code> is set there), record a trace
+        when a test is retried, and keep screenshots and videos only for failures.`,
+      selenium: `
+public class RetryAnalyzer implements IRetryAnalyzer {
+    private int count = 0;
+
+    @Override
+    public boolean retry(ITestResult result) {
+        return System.getenv("CI") != null && count++ < 2;
+    }
+}
+
+public class EvidenceListener implements ITestListener {
+    @Override
+    public void onTestFailure(ITestResult result) {
+        // screenshot via TakesScreenshot, keep the browser log,
+        // fetch the video from the Grid, attach it all to the report
+    }
+}`,
+      starter: `import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  // Retries, traces, screenshots and videos go here.
+});
+`,
+      solution: `import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  retries: process.env.CI ? 2 : 0,
+  use: {
+    trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+  },
+});
+`,
+      checks: [
+        { label: 'Retries only on CI: <code>retries: process.env.CI ? 2 : 0</code>', re: /retries:process\.env\.CI\?[1-9]:0/ },
+        { label: 'Records a trace for retried or failed tests', re: /trace:'(on-first-retry|retain-on-failure|retain-on-first-failure|on-all-retries|retain-on-failure-and-retries)'/ },
+        { label: 'Screenshots only on failure', re: /screenshot:'(only-on-failure|on-first-failure)'/ },
+        { label: 'Keeps video only for failures', re: /video:'(retain-on-failure|retain-on-first-failure|on-first-retry)'/ },
+        { label: 'Evidence options sit inside <code>use: { … }</code>', re: /use:\{[^}]*(trace|screenshot|video):/ },
+        { label: "Doesn't trace every single test (<code>'on'</code> is heavy)", re: /trace:'on'/, absent: true },
+      ],
+      hints: [
+        `<code>retries</code> is a top-level option; <code>trace</code>, <code>screenshot</code> and <code>video</code> go inside <code>use</code>.`,
+        `Hover an option in the editor to see every allowed value.`,
       ],
     },
 

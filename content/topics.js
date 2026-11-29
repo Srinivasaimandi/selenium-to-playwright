@@ -1053,6 +1053,13 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
   window.TOPIC_GROUPS.core.cookies,
   window.TOPIC_GROUPS.core.emulation,
 
+  window.TOPIC_GROUPS.tooling.vscode,      // content/tooling.js
+  window.TOPIC_GROUPS.tooling.codegen,
+  window.TOPIC_GROUPS.tooling.uiMode,
+  window.TOPIC_GROUPS.tooling.traceViewer,
+  window.TOPIC_GROUPS.debugging,           // content/beyond-selenium.js
+  window.TOPIC_GROUPS.tooling.cli,
+
   ...window.TOPIC_GROUPS.testDesign,       // content/test-design.js
   ...window.TOPIC_GROUPS.beyondSelenium,   // content/beyond-selenium.js
   ...window.TOPIC_GROUPS.runningAtScale,   // content/running-at-scale.js
@@ -1148,6 +1155,14 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
           ['Block requests', '// CDP Network.setBlockedURLs', "await page.route('**/*.png', r => r.abort());"],
           ['API GET', 'given().get("/users").then().statusCode(200);', "await expect(await request.get('/users')).toBeOK();"],
           ['Reuse login', '// re-add saved cookies before each test', "use: { storageState: 'playwright/.auth/user.json' }"],
+          'Tooling',
+          ['Record a test', '// Selenium IDE, then export to Java', 'npx playwright codegen https://example.com'],
+          ['Pick a locator', '// DevTools → Copy XPath', '// "Pick locator" in UI mode, the Inspector or VS Code'],
+          ['Run one test', 'mvn test -Dtest=LoginTest#validUser', 'npx playwright test login.spec.ts:12'],
+          ['Re-run failures', '// run testng-failed.xml', 'npx playwright test --last-failed'],
+          ['Repeat a test', '@Test(invocationCount = 20)', 'npx playwright test --repeat-each=20'],
+          ['Watch and re-run on save', '// no equivalent', 'npx playwright test --ui'],
+          ['Open a failure trace', '// screenshots and logs from a listener', 'npx playwright show-trace trace.zip'],
           'Running at scale',
           ['Parallel', '<suite parallel="methods" thread-count="4">', 'fullyParallel: true, workers: 4'],
           ['Retry', '@Test(retryAnalyzer = Retry.class)', 'retries: 2'],
