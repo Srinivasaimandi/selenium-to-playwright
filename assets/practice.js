@@ -11,6 +11,7 @@
 
   const MONACO = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min';
   const PW_VERSION = '1.65.1';
+  const AXE_VERSION = '4.14.1';
   const CDN = 'https://cdn.jsdelivr.net/npm';
   // Fetched type files, mapped to where TypeScript's node module resolution expects them.
   // playwright-core's protocol.d.ts (800 KB of CDP types) is skipped: its imports just resolve to `any`.
@@ -18,6 +19,9 @@
     [`${CDN}/playwright-core@${PW_VERSION}/types/types.d.ts`, 'file:///node_modules/playwright-core/types/types.d.ts'],
     [`${CDN}/playwright-core@${PW_VERSION}/types/structs.d.ts`, 'file:///node_modules/playwright-core/types/structs.d.ts'],
     [`${CDN}/playwright@${PW_VERSION}/types/test.d.ts`, 'file:///node_modules/playwright/types/test.d.ts'],
+    // for the accessibility exercise: @axe-core/playwright and the axe-core types it imports (about 21 KB)
+    [`${CDN}/@axe-core/playwright@${AXE_VERSION}/dist/index.d.ts`, 'file:///node_modules/@axe-core/playwright/index.d.ts'],
+    [`${CDN}/axe-core@${AXE_VERSION}/axe.d.ts`, 'file:///node_modules/axe-core/index.d.ts'],
   ];
   const TYPE_STUBS = {
     'file:///node_modules/playwright-core/index.d.ts': `export * from './types/types';`,
@@ -135,6 +139,7 @@
     isEditable count allTextContents allInnerTexts all boundingBox screenshot evaluate evaluateAll evaluateHandle
     title content setContent setViewportSize bringToFront close newPage newContext addCookies clearCookies cookies
     storageState addInitScript exposeFunction route unroute fulfill abort fallback accept dismiss
+    analyze
     `.trim().split(/\s+/));
   const MATCHER = /^(toHave[A-Z]\w*|toContainText|toBe(Visible|Hidden|Checked|Enabled|Disabled|Editable|Empty|Focused|Attached|InViewport|OK)|toPass|toMatchAriaSnapshot)$/;
   const OK_KEYWORDS = new Set(['await', 'return', 'yield', 'void']);
@@ -174,7 +179,7 @@
           let p = j;
           while (p >= 0 && isWord(m[p])) p--;
           const word = m.slice(p + 1, j + 1);
-          if (OK_KEYWORDS.has(word) || word === 'new') break;
+          if (OK_KEYWORDS.has(word)) break;           // `new` stays part of the chain: await new X().analyze()
           left = p + 1;
           j = p;
         } else if (c === '.' || (c === '?' && m[j + 1] === '.') || c === '!') {
@@ -185,6 +190,11 @@
       // what comes before the chain?
       let p = left - 1;
       while (p >= 0 && /\s/.test(m[p])) p--;
+      if (p >= 0 && m.slice(p - 2, p + 1) === 'new' && !isWord(m[p - 3])) {   // new X(…).call(): look past the "new"
+        left = p - 2;
+        p -= 3;
+        while (p >= 0 && /\s/.test(m[p])) p--;
+      }
       let floating;
       if (p < 0) floating = true;
       else if (isWord(m[p])) {

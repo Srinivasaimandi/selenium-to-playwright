@@ -537,6 +537,145 @@ export default defineConfig({
 
     /* ------------------------------------------------------------------ */
     {
+      id: 'visual-mask',
+      title: 'A stable screenshot test',
+      topic: 'visual-testing',
+      level: 'Core',
+      brief: `The orders page shows a live clock (<code>data-testid="clock"</code>) and a spinner animation. Compare the page
+        with a baseline named <code>orders.png</code>, covering the clock instead of hiding it with JavaScript, and freeze
+        animations instead of sleeping.`,
+      selenium: `
+((JavascriptExecutor) driver).executeScript(
+    "document.querySelector('[data-testid=clock]').style.visibility = 'hidden'");
+Thread.sleep(1000); // let the spinner settle
+
+Screenshot actual = new AShot().takeScreenshot(driver);
+BufferedImage expected = ImageIO.read(new File("baselines/orders.png"));
+assertFalse(new ImageDiffer().makeDiff(expected, actual.getImage()).hasDiff());`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('visual mask', async ({ page }) => {
+  await expect(page).toHaveScreenshot('orders.png', {
+    mask: [page.getByTestId('clock')],
+    animations: 'disabled',
+  });
+});
+`,
+      checks: [
+        { label: 'Compares with <code>toHaveScreenshot(\'orders.png\')</code>', re: /expect\(page\)\.toHaveScreenshot\('orders\.png'/ },
+        { label: 'Covers the clock with <code>mask</code>', re: /mask:\[[^\]]*clock/ },
+        { label: 'Freezes animations', re: /animations:'disabled'/ },
+        { label: 'No hiding elements with JavaScript', re: /\.evaluate\(|addStyleTag/, absent: true },
+        { label: 'No fixed sleep', re: /waitForTimeout/, absent: true },
+        { label: 'No hand-made <code>page.screenshot()</code> comparison', re: /page\.screenshot\(/, absent: true },
+      ],
+      hints: [
+        `<code>mask</code> takes an array of locators and paints a box over each one.`,
+        `The first run of a new screenshot test fails and writes the baseline; that's expected.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'axe-scan',
+      title: 'An accessibility scan',
+      topic: 'accessibility',
+      level: 'Core',
+      brief: `Scan the checkout page for WCAG A and AA problems, skip the third-party chat widget (<code>#chat-widget</code>),
+        and fail on any violation. The editor knows the <code>@axe-core/playwright</code> types.`,
+      selenium: `
+driver.get(baseUrl + "/checkout");
+
+Results results = new AxeBuilder()
+    .withTags(Arrays.asList("wcag2a", "wcag2aa"))
+    .exclude("#chat-widget")
+    .analyze(driver);
+
+assertTrue(results.violationFree());`,
+      starter: `import { test, expect } from '@playwright/test';
+// Import the axe builder here.
+
+test('checkout is accessible', async ({ page }) => {
+  await page.goto('/checkout');
+  // Scan the page and assert there are no violations.
+
+});
+`,
+      solution: `import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+test('checkout is accessible', async ({ page }) => {
+  await page.goto('/checkout');
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa'])
+    .exclude('#chat-widget')
+    .analyze();
+  expect(results.violations).toEqual([]);
+});
+`,
+      checks: [
+        { label: "Imports <code>AxeBuilder</code> from <code>'@axe-core/playwright'</code>", re: /import (AxeBuilder|\{AxeBuilder\}) from'@axe-core\/playwright'/ },
+        { label: 'Creates the builder with the page', re: /new AxeBuilder\(\{page\}\)/ },
+        { label: 'Limits the scan to WCAG A and AA', test: c => /withTags\(\[[^\]]*'wcag2a'/.test(c) && /withTags\(\[[^\]]*'wcag2aa'/.test(c) },
+        { label: 'Skips the chat widget', re: /exclude\('#chat-widget'\)/ },
+        { label: 'Awaits <code>analyze()</code>', re: /await new AxeBuilder[^;]*\.analyze\(\)/ },
+        { label: 'Asserts there are no violations', re: /expect\([\w$]+\.violations\)\.toEqual\(\[\]\)/ },
+      ],
+      hints: [
+        `It's a default export: <code>import AxeBuilder from '@axe-core/playwright';</code>`,
+        `The builder takes the page in its constructor, so <code>analyze()</code> takes no arguments.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'aria-region',
+      title: 'One ARIA snapshot instead of five asserts',
+      topic: 'aria-snapshots',
+      level: 'Core',
+      brief: `Replace the checks below with one <code>toMatchAriaSnapshot()</code> on the <code>main</code> region: the
+        level-1 heading <strong>Orders</strong>, the <strong>Recent orders</strong> list with <strong>ORD-1 Coffee</strong> as
+        its first item, the checked <strong>Show shipped</strong> checkbox and the <strong>Export</strong> button.`,
+      selenium: `
+assertEquals(driver.findElement(By.tagName("h1")).getText(), "Orders");
+
+WebElement list = driver.findElement(By.cssSelector("ul.recent"));
+assertEquals(list.getAccessibleName(), "Recent orders");
+assertEquals(list.findElements(By.tagName("li")).get(0).getText(), "ORD-1 Coffee");
+
+WebElement shipped = driver.findElement(By.id("show-shipped"));
+assertTrue(shipped.isSelected());
+assertEquals(shipped.getAccessibleName(), "Show shipped");
+
+assertEquals(driver.findElement(By.id("export")).getAriaRole(), "button");`,
+      solution: `import { test, expect } from '@playwright/test';
+
+test('aria region', async ({ page }) => {
+  await expect(page.getByRole('main')).toMatchAriaSnapshot(\`
+    - heading "Orders" [level=1]
+    - list "Recent orders":
+      - listitem: ORD-1 Coffee
+    - checkbox "Show shipped" [checked]
+    - button "Export"
+  \`);
+});
+`,
+      checks: [
+        { label: "One <code>toMatchAriaSnapshot()</code> on <code>getByRole('main')</code>", re: /expect\(page\.getByRole\('main'\)\)\.toMatchAriaSnapshot\(/ },
+        { label: 'Heading <code>"Orders" [level=1]</code>', re: /- heading "Orders" \[level=1\]/ },
+        { label: 'The <code>"Recent orders"</code> list with <code>ORD-1 Coffee</code>', re: /- list "Recent orders":[\s\S]*- listitem: "?ORD-1 Coffee"?/ },
+        { label: 'The checked <code>"Show shipped"</code> checkbox', re: /- checkbox "Show shipped" \[checked(=true)?\]/ },
+        { label: 'The <code>"Export"</code> button', re: /- button "Export"/ },
+        { label: 'No element-by-element reads', re: /\.(textContent|innerText|isChecked|getAttribute)\(/, absent: true },
+      ],
+      hints: [
+        `Each line is <code>- role "name" [attribute]</code>; indent children under their parent.`,
+        `Only list what you want to check: extra items in the real list don't fail the default match.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
       id: 'mock-api',
       title: 'Mock an API response',
       topic: 'network-mocking',
