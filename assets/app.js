@@ -28,6 +28,7 @@
     'Test Design': 'Structure a suite that stays readable as it grows.',
     'Beyond Selenium': 'Things Playwright does that WebDriver cannot.',
     'Tooling': 'Editor, recorder, UI mode, traces, debugger and the command line.',
+    'Configuration': 'playwright.config.ts, projects, timeouts and starting your app.',
     'Running at Scale': 'Parallelism, reports and CI pipelines.',
     'Reference': 'Keep these open while you migrate.',
   };

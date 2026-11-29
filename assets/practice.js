@@ -552,8 +552,8 @@
         <div class="ex-grid">
           <div class="ex-left">
             <div class="code-panel">
-              <div class="pane-head sel"><span class="tool"><i class="dot dot-sel"></i>Selenium <small>Java</small></span><span class="file">translate this</span></div>
-              <pre class="cell sel"><code>${hl(ex.selenium, 'java')}</code></pre>
+              <div class="pane-head sel"><span class="tool"><i class="dot dot-sel"></i>Selenium <small>${ex.seleniumLang === 'xml' ? 'XML' : 'Java'}</small></span><span class="file">translate this</span></div>
+              <pre class="cell sel"><code>${hl(ex.selenium, ex.seleniumLang || 'java')}</code></pre>
             </div>
 
             <div class="checks" id="checks">

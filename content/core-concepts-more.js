@@ -125,6 +125,69 @@ const [response] = await Promise.all([
           body: `Use <code>const</code> by default and <code>let</code> only when you reassign. Never use <code>var</code>.`,
         },
       },
+      {
+        id: 'project-setup',
+        title: 'Type checking and tsconfig.json',
+        body: `<p>In Java, <code>mvn test</code> compiles first, and a type error stops the build. Playwright reads your
+          TypeScript, strips the types and runs it: in the docs' words, it "does not check the types and will run tests even
+          if there are non-critical TypeScript compilation errors". A wrong type you'd expect the compiler to catch only
+          shows up when that line runs. Run the TypeScript compiler yourself, locally and on CI.</p>`,
+        compare: {
+          sel: { file: 'terminal', lang: 'shell' },
+          pw: { file: 'terminal', lang: 'shell' },
+          segs: [
+            [`mvn test        # compile, then test: type errors fail the build`, `npx tsc --noEmit && npx playwright test`],
+            ['', `npx tsc --noEmit -w   # keep type-checking in a second terminal while you work`],
+            [`# CI: the compile step is part of mvn test`, `# CI: add a "Type check" step running npx tsc --noEmit before the tests`],
+          ],
+        },
+        callout: {
+          type: 'warn',
+          body: `<code>tsc</code> needs a <code>tsconfig.json</code> and the <code>typescript</code> package
+            (<code>npm i -D typescript</code>). Projects created with <code>npm init playwright</code> don't add a
+            <code>tsconfig.json</code> for you.`,
+        },
+      },
+      {
+        id: 'tsconfig',
+        title: 'Imports without ../../',
+        body: `<p>Java imports by package name from anywhere. TypeScript imports by relative path, which gets ugly in deep
+          folders. <code>paths</code> in <code>tsconfig.json</code> gives you package-style aliases, and Playwright resolves
+          them when it runs your tests.</p>`,
+        compare: {
+          sel: { file: 'CheckoutTest.java' },
+          pw: { file: 'tsconfig.json' },
+          segs: [
+            ['', `{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "types": ["node"],`],
+            [`// packages map to folders under src/test/java`, `    "paths": {
+      "@pages/*": ["./pages/*"],
+      "@data/*": ["./data/*"]
+    }
+  },
+  "include": ["tests", "pages", "data", "playwright.config.ts"]
+}`],
+            [`import com.shop.pages.LoginPage;`, `// tests/checkout/guest.spec.ts
+import { LoginPage } from '@pages/login.page';
+// instead of '../../pages/login.page'`],
+          ],
+        },
+        callout: {
+          type: 'tip',
+          body: `Playwright only uses a few tsconfig options when it runs tests: <code>paths</code>, <code>baseUrl</code>,
+            <code>allowJs</code>, the JSX settings, <code>useDefineForClassFields</code>, <code>references</code> and
+            <code>extends</code>. Everything else, including <code>strict</code>, only matters to <code>tsc</code> and your
+            editor. For a missing-<code>await</code> safety net, add ESLint's
+            <code>@typescript-eslint/no-floating-promises</code> rule (see the
+            <a href="#/migration-checklist/project">Migration Checklist</a>).`,
+        },
+      },
     ],
   },
 
