@@ -489,6 +489,18 @@
     'Capstone': 'A whole Selenium test class or suite to migrate in one go.',
     'Interview': 'Scenario questions that recur in Playwright interviews, answered in code.',
   };
+  // Minimal styling for the rendered preview of a DOM snapshot (the iframe is sandboxed: no scripts run)
+  const PREVIEW_HEAD = '<!doctype html><meta charset="utf-8"><style>' +
+    'body{font:14px/1.5 system-ui,-apple-system,sans-serif;margin:14px;color:#1a1814;background:#fff}' +
+    'h1{font-size:20px;margin:6px 0}h2{font-size:16px;margin:6px 0}h3{font-size:14px;margin:0;display:inline}' +
+    'button{font:inherit;padding:3px 10px;margin:2px 4px 2px 0}' +
+    'input,select,textarea{font:inherit;padding:3px 6px;margin:2px 10px 8px 4px}' +
+    'table{border-collapse:collapse;margin:6px 0}td,th{border:1px solid #ddd;padding:4px 8px;text-align:left}' +
+    'dialog{position:static;margin:10px 0;border:1px solid #bbb;border-radius:6px}' +
+    '[role=status],[role=alert],.toast{color:#15803d;font-weight:600}' +
+    'iframe{border:1px solid #ccc;height:70px;width:100%}ul{padding-left:20px}' +
+    '</style>';
+
   const fileOf = ex => ex.file || (/export class/.test(ex.starter) ? 'login-page.ts' : `${ex.id}.spec.ts`);
 
   let current = null;   // { editor, timer }
@@ -515,7 +527,7 @@
         <p class="lead">Each exercise gives you a piece of Selenium Java. Rewrite it in Playwright TypeScript in a real
           code editor that knows the Playwright API: autocomplete, inline docs, and red underlines for mistakes.</p>
         <ol class="how">
-          <li><b>Read</b> the Selenium code, or the problem with an existing test, and the short brief.</li>
+          <li><b>Read</b> the Selenium code, or the problem with an existing test, and the page's HTML, shown as source or rendered.</li>
           <li><b>Write</b> the Playwright version. The editor type-checks against Playwright ${PW_VERSION}.</li>
           <li><b>Check</b> with the button or <kbd>${MOD}</kbd> + <kbd>Enter</kbd>, then compare with the model answer.</li>
         </ol>
@@ -558,6 +570,7 @@
       'Every action and web-first assertion is <code>await</code>ed',
     ];
     const hl = window.highlight;
+    const dom = ((window.EXERCISE_DOM || {})[ex.id] || '').replace(/^\n/, '');
 
     main.innerHTML = `
       <div class="page practice-page">
@@ -576,6 +589,17 @@
               <div class="problem-body">${ex.problem || ''}</div>
               <div class="problem-foot">The test to ${ex.level === 'Refactor' ? 'refactor' : 'fix'} is in the editor.</div>
             </div>`}
+            ${dom ? `<div class="dom-panel">
+              <div class="pane-head dom-head">
+                <span class="tool">The page</span><span class="file">relevant HTML</span>
+                <span class="dom-tabs" role="tablist" aria-label="Page view">
+                  <button role="tab" aria-selected="true" data-tab="html">HTML</button>
+                  <button role="tab" aria-selected="false" data-tab="preview">Preview</button>
+                </span>
+              </div>
+              <pre class="cell dom-code" data-pane="html"><code>${hl(dom, 'xml')}</code></pre>
+              <iframe class="dom-preview" data-pane="preview" sandbox title="Rendered preview of the page" hidden></iframe>
+            </div>` : ''}
 
             <div class="checks" id="checks">
               <div class="checks-head"><span>Checks</span><span class="score" id="score">not run yet</span></div>
@@ -707,6 +731,18 @@
         status.classList.toggle('offline', editor.kind !== 'monaco');
         if (showLiveHints()) editor.setAwaitMarkers(findMissingAwaits(editor.getValue()));
       });
+
+    const domPanel = $('.dom-panel');
+    if (domPanel) {
+      domPanel.querySelector('.dom-tabs').addEventListener('click', e => {
+        const tab = e.target.closest('[data-tab]');
+        if (!tab) return;
+        domPanel.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b === tab));
+        domPanel.querySelectorAll('[data-pane]').forEach(el => { el.hidden = el.dataset.pane !== tab.dataset.tab; });
+        const frame = domPanel.querySelector('.dom-preview');
+        if (tab.dataset.tab === 'preview' && !frame.srcdoc) frame.srcdoc = PREVIEW_HEAD + dom;
+      });
+    }
 
     $('#check').addEventListener('click', check);
     $('#reset').addEventListener('click', () => {

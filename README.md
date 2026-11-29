@@ -40,6 +40,7 @@ content/running-at-scale.js  Parallel Execution, Reporting, CI/CD
 content/strategy.js          Selenium Habits to Drop, Java or TypeScript?, Selenium Grid, Library mode, AI Agents & MCP
 content/migration.js         Migration Checklist (ticks are saved in localStorage)
 content/exercises.js         Practice exercises: Selenium snippet, starter, model answer, checks
+content/exercise-dom.js      HTML snapshots of the page each exercise works against (shown as source and preview)
 assets/practice.js           Practice pages: Monaco editor, Playwright types, grading
 ```
 
@@ -95,6 +96,12 @@ editor and describe the problem (the `problem` field); interview exercises also 
 The editor is [Monaco](https://microsoft.github.io/monaco-editor/) 0.52.2 and the types come from
 `playwright-core` / `playwright` 1.65.1. Both load from jsDelivr only when a practice page opens. If they can't load,
 the page falls back to a plain textarea: the regex and `await` checks still run, and the type check is marked skipped.
+
+Exercises that interact with a page also show **the page**: an HTML snapshot from `content/exercise-dom.js`, keyed by
+exercise id, with a tab that renders it in a sandboxed iframe. A snapshot should include both the ids and classes the
+Selenium snippet uses and the labels, roles and test ids the model answer uses, and mark anything that appears only after
+an action with an HTML comment. Before release, every locator in each model answer is resolved against its snapshot in a
+real browser.
 
 To add an exercise, append an object to `content/exercises.js` (the format is documented at the top of that file),
 and make sure its `solution` passes every check and type-checks cleanly. Exercises link back to the guide through
