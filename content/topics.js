@@ -590,9 +590,48 @@ page.getByRole('listitem').filter({
              `page.getByRole('listitem').filter({ hasNotText: 'Sold out' });`],
             [`
 driver.findElement(RelativeLocator.with(By.tagName("input"))
-    .below(By.id("email")));`, '', 'No layout locators — use getByLabel or filter() instead'],
+    .below(By.id("email")));`, '', 'Layout locators are deprecated: use getByLabel or filter() instead'],
           ],
         },
+      },
+      {
+        id: 'other-syntaxes',
+        title: 'Other locator syntaxes you will meet',
+        body: `<p>Older Playwright code, blog posts and recorded scripts use a selector mini-language inside
+          <code>page.locator()</code>: text engines, custom CSS pseudo-classes, <code>&gt;&gt;</code> chains and layout
+          selectors. They all still work, but each has a clearer modern form. Recognise them, and rewrite them when you touch
+          the code.</p>`,
+        compare: {
+          sel: { file: 'still works', lang: 'ts', label: 'Older syntax', sub: 'selector strings' },
+          pw: { file: 'recommended', label: 'Prefer', sub: 'locator API' },
+          segs: [
+            [`page.locator('text=Log in')`, `page.getByText('Log in')`],
+            [`page.locator('article:has-text("Playwright")')`, `page.locator('article').filter({ hasText: 'Playwright' })`],
+            [`page.locator('article:has(div.promo)')`, `page.locator('article').filter({ has: page.locator('div.promo') })`],
+            [`page.locator('button:visible')`, `page.getByRole('button').filter({ visible: true })`],
+            [`page.locator(':nth-match(button, 2)')   // one-based!`, `page.locator('button').nth(1)              // zero-based`],
+            [`page.locator('button').locator('nth=-1')`, `page.locator('button').last()`],
+            [`page.locator('data-test-id=submit')`, `page.getByTestId('submit')   // with testIdAttribute: 'data-test-id'`],
+            [`page.locator('css=article >> text=Sale')`, `page.locator('article').getByText('Sale')`],
+            [`page.locator('input:right-of(:text("Password"))')   // deprecated`, `page.getByLabel('Password')`],
+            [`page.getByText('Password').fill('secret')   // fills the label's input`, `page.getByLabel('Password').fill('secret')`],
+          ],
+        },
+        callout: [
+          {
+            type: 'warn',
+            title: 'Layout selectors are deprecated',
+            body: `<code>:right-of()</code>, <code>:left-of()</code>, <code>:above()</code>, <code>:below()</code> and
+              <code>:near()</code> are Playwright's version of Selenium 4's relative locators. The Playwright docs mark them
+              deprecated and may remove them. Locate the element by its label, role or a nearby container instead.`,
+          },
+          {
+            type: 'tip',
+            body: `Two details from the older syntax catch people out: <code>:nth-match()</code> counts from 1 while
+              <code>nth()</code> counts from 0, and XPath (<code>xpath=//…</code>, or any string starting with
+              <code>//</code>) does not pierce shadow DOM, while CSS does.`,
+          },
+        ],
       },
     ],
   },
@@ -737,7 +776,8 @@ await download.saveAs('downloads/' + download.suggestedFilename());`],
         callout: {
           type: 'warn',
           body: `The function you pass to <code>evaluate</code> runs <em>in the browser</em>, not in Node. It can't see your test's
-            variables — pass them in as the second argument, just like <code>arguments[]</code> in Selenium.`,
+            variables — pass them in as the second argument, just like <code>arguments[]</code> in Selenium. See
+            <a href="#/events-js/evaluate">Events &amp; Page Scripts</a> for passing several values, async scripts and more.`,
         },
       },
     ],
@@ -1070,6 +1110,7 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
   ...window.TOPIC_GROUPS.testDesign,       // content/test-design.js
   ...window.TOPIC_GROUPS.beyondSelenium,   // content/beyond-selenium.js
   ...window.TOPIC_GROUPS.visualA11y,       // content/visual-a11y.js
+  ...window.TOPIC_GROUPS.advanced,         // content/advanced.js
   ...window.TOPIC_GROUPS.runningAtScale,   // content/running-at-scale.js
 
   /* ================================================================== */
@@ -1187,6 +1228,15 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
           ['No violations', 'assertTrue(results.violationFree());', 'expect(results.violations).toEqual([]);'],
           ['Accessible name', 'el.getAccessibleName();', "await expect(el).toHaveAccessibleName('Save');"],
           ['Check a whole region', '// one assertion per element', "await expect(page.getByRole('main')).toMatchAriaSnapshot(`…`);"],
+          'Advanced browser control',
+          ['Second user in one test', 'WebDriver second = new ChromeDriver();', 'const ctx = await browser.newContext();'],
+          ['Basic auth', '((HasAuthentication) driver).register(…);', "use: { httpCredentials: { username: 'u', password: 'p' } }"],
+          ['Proxy', 'options.setProxy(proxy);', "use: { proxy: { server: 'http://myproxy.com:3128' } }"],
+          ['Wait for an API response', '// DevTools listener', "const res = await page.waitForResponse('**/api/orders');"],
+          ['Fake a WebSocket server', '// stub server', "await page.routeWebSocket('wss://…', ws => ws.onMessage(…));"],
+          ['Replay recorded traffic', '// BrowserMob records only', "await page.routeFromHAR('hars/api.har', { url: '**/api/**' });"],
+          ['Several script arguments', 'js.executeScript("…arguments[0]…arguments[1]", a, b);', 'await page.evaluate(({ a, b }) => …, { a, b });'],
+          ['Script before page load', '// DevTools only', 'await page.addInitScript(() => { … });'],
           'Running at scale',
           ['Parallel', '<suite parallel="methods" thread-count="4">', 'fullyParallel: true, workers: 4'],
           ['Retry', '@Test(retryAnalyzer = Retry.class)', 'retries: 2'],

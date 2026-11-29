@@ -139,7 +139,7 @@
     isEditable count allTextContents allInnerTexts all boundingBox screenshot evaluate evaluateAll evaluateHandle
     title content setContent setViewportSize bringToFront close newPage newContext addCookies clearCookies cookies
     storageState addInitScript exposeFunction route unroute fulfill abort fallback accept dismiss
-    analyze
+    analyze routeWebSocket routeFromHAR
     `.trim().split(/\s+/));
   const MATCHER = /^(toHave[A-Z]\w*|toContainText|toBe(Visible|Hidden|Checked|Enabled|Disabled|Editable|Empty|Focused|Attached|InViewport|OK)|toPass|toMatchAriaSnapshot)$/;
   const OK_KEYWORDS = new Set(['await', 'return', 'yield', 'void']);
