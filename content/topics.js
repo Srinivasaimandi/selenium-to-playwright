@@ -1112,6 +1112,7 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
   ...window.TOPIC_GROUPS.visualA11y,       // content/visual-a11y.js
   ...window.TOPIC_GROUPS.advanced,         // content/advanced.js
   ...window.TOPIC_GROUPS.runningAtScale,   // content/running-at-scale.js
+  ...window.TOPIC_GROUPS.strategy,         // content/strategy.js
 
   /* ================================================================== */
   {
@@ -1243,6 +1244,11 @@ alert.accept();`, `page.once('dialog', dialog => dialog.accept('Tom'));`],
           ['Remote / scale out', 'new RemoteWebDriver(gridUrl, options);', 'npx playwright test --shard=1/4'],
           ['Report step', '@Step("Log in")', "await test.step('Log in', async () => { … });"],
           ['Pause to debug', '// IDE breakpoint', 'await page.pause();'],
+          'Strategy & ecosystem',
+          ['Catch missing awaits', '// the compiler catches type errors', "rules: { '@typescript-eslint/no-floating-promises': 'error' }"],
+          ['Use an existing Grid', 'new RemoteWebDriver(gridUrl, options);', '// SELENIUM_REMOTE_URL=http://grid:4444 npx playwright test'],
+          ['Script without tests', 'public static void main(String[] args)', "import { chromium } from 'playwright';"],
+          ['Set up AI test agents', '// no equivalent', '// npx playwright init-agents --loop=claude'],
         ],
       },
     ],

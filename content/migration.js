@@ -42,7 +42,7 @@ window.TOPIC_GROUPS = window.TOPIC_GROUPS || {};
           body: checklist('project', [
             `Run <code>npm init playwright@latest</code> (TypeScript, <code>tests</code> folder, GitHub Actions workflow).`,
             `Configure <code>baseURL</code>, timeouts and browser projects in <code>playwright.config.ts</code>.`,
-            `Add ESLint with <code>@typescript-eslint/no-floating-promises</code> to catch missing <code>await</code>s.`,
+            `Add ESLint with <code>@typescript-eslint/no-floating-promises</code> to catch missing <code>await</code>s (<a href="#/best-practices/guardrails">setup</a>).`,
             `Set <code>trace: 'on-first-retry'</code>, <code>retries</code> and <code>forbidOnly</code> for CI.`,
             `Add <code>playwright/.auth</code>, <code>test-results</code> and <code>playwright-report</code> to <code>.gitignore</code>.`,
             `Get one test passing in CI before migrating more.`,

@@ -614,7 +614,7 @@ test('checkout is accessible', async ({ page }) => {
 });
 `,
       checks: [
-        { label: "Imports <code>AxeBuilder</code> from <code>'@axe-core/playwright'</code>", re: /import (AxeBuilder|\{AxeBuilder\}) from'@axe-core\/playwright'/ },
+        { label: "Imports <code>AxeBuilder</code> from <code>'@axe-core/playwright'</code>", re: /import( AxeBuilder |\{AxeBuilder\})from'@axe-core\/playwright'/ },
         { label: 'Creates the builder with the page', re: /new AxeBuilder\(\{page\}\)/ },
         { label: 'Limits the scan to WCAG A and AA', test: c => /withTags\(\[[^\]]*'wcag2a'/.test(c) && /withTags\(\[[^\]]*'wcag2aa'/.test(c) },
         { label: 'Skips the chat widget', re: /exclude\('#chat-widget'\)/ },
@@ -767,6 +767,55 @@ test('two users', async ({ browser }) => {
       hints: [
         `<code>await browser.newContext({ storageState: '…' })</code>, then <code>await context.newPage()</code>.`,
         `Contexts you create inherit <code>baseURL</code> from the config, so relative URLs still work.`,
+      ],
+    },
+
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'library-script',
+      title: 'A script without the test runner',
+      topic: 'library',
+      level: 'Core',
+      file: 'status-screenshot.mts',
+      brief: `This Selenium program saves a 1280×720 screenshot of the status page. Rewrite it as a plain script using the
+        <code>playwright</code> library: no <code>test()</code>, and close the browser even if something fails.`,
+      selenium: `
+public static void main(String[] args) throws IOException {
+  WebDriver driver = new ChromeDriver();
+  try {
+    driver.manage().window().setSize(new Dimension(1280, 720));
+    driver.get("https://example.com/status");
+    File shot = ((TakesScreenshot) driver).getScreenshotAs(OutputType.FILE);
+    Files.copy(shot.toPath(), Path.of("status.png"));
+  } finally {
+    driver.quit();
+  }
+}`,
+      starter: `// A plain script: import from the library, not from @playwright/test.
+
+`,
+      solution: `import { chromium } from 'playwright';
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await page.goto('https://example.com/status');
+  await page.screenshot({ path: 'status.png' });
+} finally {
+  await browser.close();
+}
+`,
+      checks: [
+        { label: "Imports <code>chromium</code> from <code>'playwright'</code>", re: /import\{[^}]*\bchromium\b[^}]*\}from'playwright'/ },
+        { label: 'Launches the browser', re: /await chromium\.launch\(/ },
+        { label: 'Uses a 1280×720 viewport', re: /viewport:\{width:1280,height:720\}|setViewportSize\(\{width:1280,height:720\}\)/ },
+        { label: 'Opens the status page and saves <code>status.png</code>', test: c => /\.goto\('https:\/\/example\.com\/status'\)/.test(c) && /\.screenshot\(\{path:'status\.png'/.test(c) },
+        { label: 'Closes the browser in a <code>finally</code> block', re: /finally\{[^}]*await browser\.close\(\)/ },
+        { label: 'No <code>test()</code> or <code>@playwright/test</code>', re: /@playwright\/test|\btest\(/, absent: true },
+      ],
+      hints: [
+        `<code>browser.newPage({ viewport: { … } })</code> creates a context and a page in one call.`,
+        `Top-level <code>await</code> works in a module file (<code>.mts</code>), so no wrapper function is needed.`,
       ],
     },
 
